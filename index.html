@@ -2,10 +2,10 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>증바람 퇴근 매니저</title>
   <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#14171a" />
+  <meta name="theme-color" content="#0f1318" />
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
@@ -16,314 +16,516 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <style>
     :root {
-      --bg: #14171a;
-      --panel: #1d2126;
-      --panel-2: #242930;
-      --border: #2e343b;
-      --text: #e6eaee;
-      --muted: #98a2ad;
-      --ok: #3f8f6b;
-      --danger: #b55252;
-      --warn: #b88a44;
+      --bg: #0f1318;
+      --bg-elev: #171c23;
+      --card: #1c222b;
+      --card-2: #242b36;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f2f5f8;
+      --muted: #8f9aa8;
+      --primary: #3b82f6;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.16);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.16);
+      --warn: #f59e0b;
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #171e29 0%, var(--bg) 52%);
       color: var(--text);
       line-height: 1.45;
+      min-height: 100vh;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 16px 14px 64px; }
-    .topbar {
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px 16px; margin-bottom: 10px;
-    }
-    .title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
-    .sub { font-size: 12px; color: var(--muted); }
-    .pill {
-      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
-      border-radius: 999px; font-size: 11px; font-weight: 700;
-      border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
-    }
-    .pill.live { border-color: rgba(63,143,107,.55); color: #8fd1b2; background: rgba(63,143,107,.14); }
-    .pill.warn { border-color: rgba(184,138,68,.55); color: #e2c28b; }
 
-    .btn {
-      cursor: pointer; border: 1px solid var(--border); background: var(--panel-2);
-      color: var(--text); padding: 8px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
-      transition: background .12s ease, border-color .12s ease;
-    }
-    .btn:hover:not(:disabled) { background: #2d333c; border-color: #464f5a; }
-    .btn:disabled { opacity: .35; cursor: not-allowed; }
-    .btn.primary { background: #2d3c4d; border-color: #4b627d; color: #f1f5f9; }
-    .btn.ok { background: #253b32; border-color: #3f8f6b; color: #cbe8da; }
-    .btn.danger { background: #3d2426; border-color: #b55252; color: #f0c7c7; }
-    .btn.warn { background: #3b3122; border-color: #b88a44; color: #ebd7b2; }
-    .btn.sm { padding: 6px 10px; font-size: 11px; }
-
+    /* 로그인 화면 */
     .gate-screen {
-      min-height: 78vh; display: flex; align-items: center; justify-content: center; padding: 18px;
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .gate-card {
-      width: 100%; max-width: 390px; background: var(--panel); border: 1px solid var(--border);
-      border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px;
+      width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--border-strong);
+      border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px;
+      box-shadow: var(--shadow);
     }
     .gate-err {
-      display: none; color: #e6b3b3; background: rgba(181,82,82,.18);
-      border: 1px solid rgba(181,82,82,.5); border-radius: 8px; padding: 8px 10px;
+      display: none; color: #fecaca; background: var(--danger-bg);
+      border: 1px solid rgba(239, 68, 68, 0.45); border-radius: 10px; padding: 9px 12px;
       font-size: 12px; font-weight: 700;
     }
     .gate-err.show { display: block; }
 
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-    .tab {
-      padding: 8px 13px; border-radius: 9px; border: 1px solid var(--border);
-      background: var(--panel); color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer;
+    /* 앱 컨테이너 */
+    .app-wrap {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 14px 14px 104px;
     }
-    .tab.active { background: #2d353e; color: #fff; border-color: #5b6572; }
-    .page { display: none; }
-    .page.active { display: block; }
 
+    /* 상단 헤더 */
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 2px 12px;
+    }
+    .header-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .header-app { font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: 0.02em; }
+    .header-user-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .header-name { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+    .icon-actions { display: flex; align-items: center; gap: 6px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg-elev); color: var(--text); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+      transition: transform .1s ease, background .15s ease;
+    }
+    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn.muted { opacity: 0.5; }
+
+    /* 리셋 안내 바 */
+    .notice-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+      border-radius: 14px; padding: 9px 13px; margin-bottom: 14px;
+      font-size: 12px; color: #c7d1dc;
+    }
+    .sync-dot {
+      width: 7px; height: 7px; border-radius: 999px; background: var(--warn); flex-shrink: 0;
+    }
+    .sync-dot.live { background: var(--ok); box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
+
+    /* 공통 카드 */
     .card {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px 16px; margin-bottom: 10px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+      padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow);
     }
-    .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 700; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; margin-bottom: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 10px; }
-    .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .card-title {
+      margin: 0 0 10px; font-size: 13px; font-weight: 800; color: #d5dde7;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .sub { font-size: 12px; color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
-    .member-card {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    /* 메인 요약 히어로 카드 */
+    .hero-card {
+      background: linear-gradient(155deg, #222a36 0%, #171c24 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
     }
-    .member-card.authed { border-color: #7c8b9c; }
-    .member-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .profile-box { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .hero-top {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;
+    }
+    .hero-label { font-size: 12px; color: var(--muted); font-weight: 700; }
+    .hero-status {
+      font-size: 26px; font-weight: 900; letter-spacing: -0.02em; margin: 2px 0 4px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .hero-dot {
+      width: 11px; height: 11px; border-radius: 999px; background: var(--ok);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.75);
+    }
+    .hero-dot.ing { background: var(--warn); box-shadow: 0 0 10px rgba(245, 158, 11, 0.7); }
+    .hero-meta { font-size: 12px; color: #9fb0c3; margin-bottom: 14px; }
+    .hero-actions {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    }
+    .hero-btn {
+      cursor: pointer; border-radius: 13px; border: 1px solid var(--border);
+      padding: 11px 8px; font-size: 13px; font-weight: 800; color: var(--text);
+      background: #2b3340; transition: transform .1s ease, filter .15s ease;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .hero-btn:active:not(:disabled) { transform: scale(0.96); }
+    .hero-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .hero-btn.win {
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.34), rgba(22, 163, 74, 0.24));
+      border-color: rgba(34, 197, 94, 0.6); color: #dcfce7;
+    }
+    .hero-btn.lose {
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.32), rgba(185, 28, 28, 0.22));
+      border-color: rgba(239, 68, 68, 0.6); color: #fee2e2;
+    }
+
+    /* 4x2 퀵 메뉴 */
+    .quick-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px;
+      margin-bottom: 14px; padding: 4px 2px;
+    }
+    .quick-item {
+      background: none; border: none; color: var(--text); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 2px;
+      transition: transform .1s ease;
+    }
+    .quick-item:active:not(:disabled) { transform: scale(0.93); }
+    .quick-item:disabled { opacity: 0.38; cursor: not-allowed; }
+    .quick-ico {
+      width: 50px; height: 50px; border-radius: 17px;
+      background: linear-gradient(160deg, #28313f 0%, #1a2029 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+    }
+    .quick-label { font-size: 11px; font-weight: 700; color: #cbd5e1; white-space: nowrap; }
+
+    /* 멤버 리스트 보드 */
+    .member-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 11px 0; border-bottom: 1px solid var(--border);
+    }
+    .member-row:last-child { border-bottom: none; padding-bottom: 2px; }
+    .member-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
     .avatar {
-      width: 40px; height: 40px; border-radius: 999px; object-fit: cover; object-position: center;
-      border: 1.5px solid var(--border); background: var(--panel-2); flex-shrink: 0;
+      width: 38px; height: 38px; border-radius: 999px; object-fit: cover;
+      border: 1.5px solid var(--border-strong); background: var(--card-2); flex-shrink: 0;
       display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: var(--muted);
     }
     .avatar.ring-pro { border-color: #f3c64f; }
     .avatar.ring-goat-plus { border-color: #b58cff; }
     .avatar.ring-goat { border-color: #5ec2a0; }
-    .avatar.ring-bad { border-color: #6b5e54; filter: grayscale(0.65); }
-    .identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .member-name { font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .avatar.ring-bad { border-color: #6b5e54; filter: grayscale(0.6); }
+    .member-info { min-width: 0; flex: 1; }
+    .member-top-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .member-name { font-size: 14px; font-weight: 800; }
+    .progress-track {
+      height: 5px; border-radius: 999px; background: rgba(255,255,255,0.08);
+      overflow: hidden; margin-top: 6px;
+    }
+    .progress-fill { height: 100%; background: var(--ok); border-radius: 999px; transition: width .2s ease; }
+    .member-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+    .pill-stat {
+      font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.06); color: #cbd5e1; border: 1px solid var(--border);
+    }
+    .pill-stat.done { background: var(--ok-bg); color: #86efac; border-color: rgba(34, 197, 94, 0.45); }
+    .pill-stat.warn { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(245, 158, 11, 0.4); }
 
+    /* 칭호 배지 */
     .merged-title {
-      display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.25;
-      padding: 2px 7px; border-radius: 6px; border: 1px solid transparent; word-break: keep-all;
+      display: inline-block; font-size: 11px; font-weight: 700; line-height: 1.25;
+      padding: 2px 7px; border-radius: 7px; border: 1px solid transparent; word-break: keep-all;
     }
-    .merged-title.sm { font-size: 11px; padding: 1px 6px; }
-    .merged-title.pro { color: #f3c64f; background: rgba(243,198,79,.1); border-color: rgba(243,198,79,.35); }
-    .merged-title.goat-plus { color: #b58cff; background: rgba(181,140,255,.1); border-color: rgba(181,140,255,.35); }
-    .merged-title.goat { color: #5ec2a0; background: rgba(94,194,160,.1); border-color: rgba(94,194,160,.35); }
-    .merged-title.worm { color: #8c916d; background: rgba(124,130,88,.14); border-color: rgba(124,130,88,.35); }
-    .merged-title.arm { color: #9c867c; background: rgba(138,109,98,.15); border-color: rgba(138,109,98,.35); }
-    .merged-title.idiot { color: #946666; background: rgba(125,75,75,.16); border-color: rgba(125,75,75,.38); }
+    .merged-title.pro { color: #f3c64f; background: rgba(243,198,79,.12); border-color: rgba(243,198,79,.38); }
+    .merged-title.goat-plus { color: #b58cff; background: rgba(181,140,255,.12); border-color: rgba(181,140,255,.38); }
+    .merged-title.goat { color: #5ec2a0; background: rgba(94,194,160,.12); border-color: rgba(94,194,160,.38); }
+    .merged-title.worm { color: #a7ad83; background: rgba(124,130,88,.18); border-color: rgba(124,130,88,.38); }
+    .merged-title.arm { color: #bca195; background: rgba(138,109,98,.18); border-color: rgba(138,109,98,.38); }
+    .merged-title.idiot { color: #c48b8b; background: rgba(125,75,75,.2); border-color: rgba(125,75,75,.42); }
 
-    .progress-track { height: 5px; border-radius: 999px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--border); }
-    .progress-fill { height: 100%; background: var(--ok); transition: width .2s ease; }
+    /* 공통 버튼/폼 */
+    .btn {
+      cursor: pointer; border: 1px solid var(--border); background: var(--card-2);
+      color: var(--text); padding: 9px 12px; border-radius: 11px; font-size: 12px; font-weight: 700;
+      transition: background .12s ease, transform .1s ease;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .btn.ok { background: #1f3d2c; border-color: #22c55e; color: #bbf7d0; }
+    .btn.danger { background: #3f2224; border-color: #ef4444; color: #fecaca; }
+    .btn.warn { background: #3f311b; border-color: #f59e0b; color: #fde68a; }
+    .btn.sm { padding: 6px 10px; font-size: 11px; border-radius: 9px; }
+    .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 
-    .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
-    .badge.warn { color: #e2c28b; border-color: rgba(184,138,68,.5); }
+    textarea, input, select {
+      background: #12171e; color: var(--text); border: 1px solid var(--border-strong);
+      border-radius: 11px; padding: 10px 12px; font-size: 13px; width: 100%;
+    }
+    textarea { min-height: 90px; font-family: ui-monospace, monospace; font-size: 11px; }
 
-    .dex-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
-    .dex-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
-    .rule-note { background: rgba(184,138,68,.1); border: 1px solid rgba(184,138,68,.35); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #dfd2b8; margin-bottom: 10px; }
-    .squad-banner { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 12px; color: var(--text); margin-bottom: 10px; }
-    .action-dock { border: 1px solid var(--border); background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+    /* 페이지 전환 */
+    .page { display: none; }
+    .page.active { display: block; }
 
+    /* 테이블 / 로그 / 도감 */
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { color: var(--muted); font-weight: 700; }
-    .log-box { max-height: 260px; overflow: auto; font-size: 12px; }
-    .log-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(46,52,59,.55); }
-    .log-main { display: flex; gap: 8px; align-items: center; min-width: 0; flex: 1; }
-    .log-tag { font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
-    .log-tag.title { color: #e2c28b; border-color: rgba(184,138,68,.5); }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    textarea, input, select { background: #14171a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; width: 100%; }
-    textarea { min-height: 96px; font-family: ui-monospace, monospace; }
-    .avatar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
-    .avatar-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .avatar-preview-row { display: flex; align-items: center; gap: 10px; }
-
-    .toast {
-      position: fixed; right: 14px; bottom: 14px; background: var(--panel-2); color: var(--text);
-      border: 1px solid #6b7685; padding: 9px 13px; border-radius: 10px; font-size: 12px; font-weight: 700;
-      opacity: 0; transform: translateY(6px); transition: .18s ease; z-index: 10002; pointer-events: none;
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 700; font-size: 11px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat-box {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px; text-align: center;
     }
-    .toast.show { opacity: 1; transform: translateY(0); }
-    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 10000; align-items: center; justify-content: center; padding: 14px; }
+    .stat-box .k { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .stat-box .v { font-size: 14px; font-weight: 800; margin-top: 3px; }
+    .dex-item {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .log-box { max-height: 240px; overflow: auto; font-size: 12px; }
+    .log-row {
+      display: flex; gap: 8px; align-items: center; justify-content: space-between;
+      padding: 6px 0; border-bottom: 1px solid var(--border);
+    }
+    .log-main { display: flex; gap: 6px; align-items: center; min-width: 0; flex: 1; flex-wrap: wrap; }
+    .log-tag {
+      font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 5px;
+      background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .log-tag.title { color: #fde68a; border-color: rgba(245,158,11,.45); }
+    .avatar-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+    .avatar-card {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+
+    /* 하단 고정 입체 탭바 */
+    .bottom-nav {
+      position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
+      width: 100%; max-width: 520px;
+      background: rgba(23, 28, 36, 0.94);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border-strong);
+      border-top-left-radius: 22px; border-top-right-radius: 22px;
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+      box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.45);
+      z-index: 900;
+    }
+    .nav-btn {
+      background: none; border: none; color: var(--muted); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 6px 4px; border-radius: 14px; font-size: 10px; font-weight: 700;
+      transition: background .15s ease, color .15s ease, transform .1s ease;
+    }
+    .nav-btn .ico { font-size: 19px; line-height: 1; }
+    .nav-btn:active { transform: scale(0.92); }
+    .nav-btn.active {
+      color: #60a5fa;
+      background: linear-gradient(180deg, rgba(59, 130, 246, 0.2), rgba(59, 130, 246, 0.06));
+      box-shadow: inset 0 1px 0 rgba(96, 165, 250, 0.35);
+    }
+
+    /* 토스트 & 모달 */
+    .toast {
+      position: fixed; left: 50%; bottom: 86px; transform: translateX(-50%) translateY(8px);
+      background: #242d3a; color: var(--text); border: 1px solid var(--border-strong);
+      padding: 9px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      opacity: 0; transition: .18s ease; z-index: 10002; pointer-events: none;
+      white-space: nowrap; box-shadow: var(--shadow);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .modal-bg {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.74);
+      z-index: 10000; align-items: center; justify-content: center; padding: 16px;
+    }
     .modal-bg.show { display: flex; }
-    .modal { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .modal-title { font-size: 15px; font-weight: 800; }
+    .modal {
+      width: 100%; max-width: 390px; background: var(--card); border: 1px solid var(--border-strong);
+      border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: var(--shadow);
+    }
+    .modal-title { font-size: 16px; font-weight: 800; }
     .modal-desc { font-size: 12px; color: var(--muted); white-space: pre-line; }
-    .modal-err { display: none; color: #e6b3b3; background: rgba(181,82,82,.18); border: 1px solid rgba(181,82,82,.5); border-radius: 8px; padding: 7px 9px; font-size: 11px; font-weight: 700; }
+    .modal-err {
+      display: none; color: #fecaca; background: var(--danger-bg);
+      border: 1px solid rgba(239,68,68,.5); border-radius: 8px; padding: 7px 9px;
+      font-size: 11px; font-weight: 700;
+    }
     .modal-err.show { display: block; }
   </style>
 </head>
 <body>
+  <!-- 로그인 게이트 -->
   <section class="gate-screen" id="gateScreen">
     <div class="gate-card">
       <div>
-        <div class="title">증바람 퇴근 매니저</div>
+        <div class="header-app">JEUNGBARAM MANAGER</div>
+        <div class="header-name" style="margin-top:2px;">증바람 퇴근 매니저</div>
         <div class="sub" id="gateStatus">DB 연결 확인 중...</div>
       </div>
       <div>
-        <div class="sub" style="margin-bottom:4px;">멤버 선택</div>
+        <div class="sub" style="margin-bottom:5px;">멤버 선택</div>
         <select id="gateMember"></select>
       </div>
       <div>
-        <div class="sub" style="margin-bottom:4px;">4자리 PIN</div>
+        <div class="sub" style="margin-bottom:5px;">4자리 PIN</div>
         <input id="gatePin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 입력" onkeydown="if(event.key==='Enter') submitGateLogin()" />
       </div>
       <div class="gate-err" id="gateErr"></div>
-      <button class="btn primary" onclick="submitGateLogin()">입장하기</button>
+      <button class="btn primary" style="padding:12px;font-size:14px;" onclick="submitGateLogin()">입장하기</button>
+      <div class="row" style="justify-content:space-between;">
+        <button class="btn sm" id="gateBgmBtn" onclick="toggleBgm()">BGM 재생</button>
+        <button class="btn sm" id="gateMuteBtn" onclick="toggleMuteUI()">음소거 OFF</button>
+      </div>
     </div>
   </section>
 
-  <div class="wrap" id="appShell" style="display:none;">
-    <div class="topbar">
-      <div>
-        <div class="title">증바람 퇴근 매니저</div>
-        <div class="sub" id="modeSubtitle">연결 확인 중...</div>
+  <!-- 메인 앱 -->
+  <div class="app-wrap" id="appShell" style="display:none;">
+    <!-- 헤더 -->
+    <header class="header">
+      <div class="header-left">
+        <div class="header-app">증바람 퇴근 매니저</div>
+        <div class="header-user-row">
+          <div class="header-name" id="headerName">-</div>
+          <div id="headerTitleBadge"></div>
+        </div>
       </div>
-      <div class="row">
-        <span class="pill" id="syncPill">DB 확인 중</span>
-        <button class="btn sm" id="bgmBtn" onclick="toggleBgm()">BGM(로그인전용)</button>
-        <button class="btn sm" id="muteBtn" onclick="toggleMuteUI()">음소거 OFF</button>
-        <button class="btn sm" id="logoutBtn" onclick="logoutPin()">해제</button>
-        <button class="btn sm" onclick="copySummary()">요약 복사</button>
+      <div class="icon-actions">
+        <button class="icon-btn" id="muteBtn" title="음소거" onclick="toggleMuteUI()">🔊</button>
+        <button class="icon-btn" title="요약 복사" onclick="copySummary()">📋</button>
+        <button class="icon-btn" title="잠금 해제" onclick="logoutPin()">🔒</button>
       </div>
+    </header>
+
+    <!-- 리셋/동기화 안내 바 -->
+    <div class="notice-bar">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <span class="sync-dot" id="syncDot"></span>
+        <span id="noticeText" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">매일 09:00 정각에 당일 세션이 자동 리셋됩니다</span>
+      </div>
+      <span class="mono" id="workTimer" style="font-size:11px;color:#93c5fd;flex-shrink:0;">00:00:00</span>
     </div>
 
-    <div class="tabs">
-      <button class="tab active" data-page="attendance" onclick="switchPage('attendance')">1. 출석 · 대기</button>
-      <button class="tab" data-page="active" onclick="switchPage('active')">2. 퇴근전 보드</button>
-      <button class="tab" data-page="season" onclick="switchPage('season')">3. 시즌 통계</button>
-      <button class="tab" data-page="hall" onclick="switchPage('hall')">4. 명예의 전당 · 칭호함</button>
-      <button class="tab" data-page="settings" onclick="switchPage('settings')">5. 로그 · 관리자 설정</button>
-    </div>
+    <!-- 페이지 1: 보드 (메인 홈) -->
+    <section class="page active" id="page-active">
+      <div class="hero-card" id="heroCard"></div>
 
-    <section class="page active" id="page-attendance">
-      <div class="squad-banner" id="squadBanner">스쿼드 현황 확인 중...</div>
-      <div class="grid-3">
-        <div class="card"><h3>오늘 구간 (09:00 리셋)</h3><div id="attPhase" style="font-weight:800;font-size:14px;">-</div></div>
-        <div class="card"><h3>출석 가능 인원</h3><div id="attCount" style="font-weight:800;font-size:14px;">-</div></div>
-        <div class="card"><h3>게임 시작</h3><button class="btn primary" style="width:100%;" onclick="switchPage('active')">퇴근전 보드로 이동</button></div>
+      <div class="quick-grid">
+        <button class="quick-item" onclick="switchPage('attendance')">
+          <span class="quick-ico">📅</span><span class="quick-label">출석·대기</span>
+        </button>
+        <button class="quick-item" onclick="switchPage('hall')">
+          <span class="quick-ico">🎟️</span><span class="quick-label" id="quickSkipLabel">스킵권</span>
+        </button>
+        <button class="quick-item" onclick="switchPage('hall')">
+          <span class="quick-ico">🛡️</span><span class="quick-label">칭호함</span>
+        </button>
+        <button class="quick-item" onclick="leaveAsWorm(currentAuthedMember)">
+          <span class="quick-ico">🪳</span><span class="quick-label">중도퇴근</span>
+        </button>
+        <button class="quick-item" id="quickUndoBtn" onclick="undoMemberRecord(currentAuthedMember)">
+          <span class="quick-ico">↩️</span><span class="quick-label">되돌리기</span>
+        </button>
+        <button class="quick-item" onclick="switchPage('season')">
+          <span class="quick-ico">📊</span><span class="quick-label">시즌통계</span>
+        </button>
+        <button class="quick-item" onclick="copySummary()">
+          <span class="quick-ico">📋</span><span class="quick-label">요약복사</span>
+        </button>
+        <button class="quick-item" onclick="switchPage('settings')">
+          <span class="quick-ico">⚙️</span><span class="quick-label">관리설정</span>
+        </button>
       </div>
-      <div class="grid-2" id="attendanceGrid"></div>
+
       <div class="card">
-        <h3>칭호 도감 · 합체 규칙</h3>
-        <div class="rule-note">
-          매일 <strong>09:00 정각에 당일 세션이 초기화</strong>됩니다. 퇴근·스킵권 판정은 평일 21시 / 주말·연휴 18시 이후(자정~08:59 연장 포함) 기준이며, 칭호 연승·연패는 기록 시점 1회 처리됩니다.
-          4·6연패 보유 중 좋은 칭호 획득 시 <strong>교체 확인 → 거절 시 2차 확인</strong>, 좋은 칭호 장착 중 4·6연패 시 <strong>기존 좋은 칭호 즉시 삭제</strong>됩니다.
+        <div class="card-title">
+          <span>멤버별 퇴근 보드</span>
+          <span class="sub" id="boardCountSub">-</span>
         </div>
-        <div class="dex-grid">
-          <div class="dex-item"><span class="merged-title sm pro">홍길동 ⚡ 증바람프로</span><div class="sub">7연승 칭호전 성공 · 15일 유지</div></div>
-          <div class="dex-item"><span class="merged-title sm goat-plus">홍길동 ⚜️ 십호로롤로롤고트</span><div class="sub">5연승 칭호전 성공 · 3일 유지</div></div>
-          <div class="dex-item"><span class="merged-title sm goat">홍길동 🥇 고트</span><div class="sub">3연승 칭호전 성공 · 3일 유지</div></div>
-          <div class="dex-item"><span class="merged-title sm worm">홍길동 🪳 저는 벌레 패배자 입니다.</span><div class="sub">스킵권 미사용 중도 퇴근 · 3일 강제</div></div>
-          <div class="dex-item"><span class="merged-title sm arm">홍길동 🪫 저는 병신 입니다.</span><div class="sub">4연패 자동 부여 · 3일 유지</div></div>
-          <div class="dex-item"><span class="merged-title sm idiot">홍길동 🪦 저는 개호로병신 입니다</span><div class="sub">6연패 자동 부여 · 15일 유지</div></div>
-        </div>
+        <div id="memberBoardList"></div>
       </div>
     </section>
 
-    <section class="page" id="page-active">
-      <div class="squad-banner" id="matrixBanner">매트릭스 확인 중...</div>
-      <div class="grid-3">
-        <div class="card"><h3>퇴근 현황</h3><div id="leaveBrief" style="font-weight:800;font-size:14px;">-</div></div>
-        <div class="card"><h3>진행 타이머</h3><div id="workTimer" class="mono" style="font-weight:800;font-size:15px;">00:00:00</div></div>
-        <div class="card">
-          <h3>즐겜 모드</h3>
-          <button class="btn sm warn" id="funModeBtn" onclick="enterFunMode()" disabled>즐겜 모드 전환</button>
-        </div>
-      </div>
-      <div class="action-dock" id="actionDock"></div>
-      <div class="grid-2" id="activeGrid"></div>
+    <!-- 페이지 2: 출석·대기 -->
+    <section class="page" id="page-attendance">
       <div class="card">
-        <h3>[퇴근전] 기록표</h3>
-        <table>
-          <thead><tr><th>멤버 / 합체 칭호</th><th>목표</th><th>승</th><th>패</th><th>연승</th><th>연패</th><th>스킵</th><th>상태</th></tr></thead>
-          <tbody id="rankedTable"></tbody>
-        </table>
+        <div class="card-title">
+          <span>오늘 출석 현황</span>
+          <span class="sub" id="attPhaseLabel">-</span>
+        </div>
+        <div id="attendanceList"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>칭호 도감 · 규칙</span></div>
+        <div class="sub" style="margin-bottom:10px;">
+          평일 21시 / 주말·연휴 18시 이후(자정~08:59 연장) 판정 · 매일 09:00 리셋.<br/>
+          4·6연패 중 좋은 칭호 획득 시 교체 확인, 좋은 칭호 장착 중 4·6연패 시 즉시 삭제됩니다.
+        </div>
+        <div class="dex-item"><span class="merged-title pro">⚡ 증바람프로</span><div class="sub">7연승 칭호전 성공 · 15일 유지</div></div>
+        <div class="dex-item"><span class="merged-title goat-plus">⚜️ 십호로롤로롤고트</span><div class="sub">5연승 칭호전 성공 · 3일 유지</div></div>
+        <div class="dex-item"><span class="merged-title goat">🥇 고트</span><div class="sub">3연승 칭호전 성공 · 3일 유지</div></div>
+        <div class="dex-item"><span class="merged-title worm">🪳 저는 벌레 패배자 입니다.</span><div class="sub">스킵권 미사용 중도 퇴근 · 3일 강제</div></div>
+        <div class="dex-item"><span class="merged-title arm">🪫 저는 병신 입니다.</span><div class="sub">4연패 자동 부여 · 3일 유지</div></div>
+        <div class="dex-item"><span class="merged-title idiot">🪦 저는 개호로병신 입니다</span><div class="sub">6연패 자동 부여 · 15일 유지</div></div>
       </div>
     </section>
 
+    <!-- 페이지 3: 시즌 통계 -->
     <section class="page" id="page-season">
-      <div class="card"><h3>시즌 승/패</h3><canvas id="seasonChart" height="105"></canvas></div>
       <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-          <h3 style="margin:0;">시즌 요약</h3>
+        <div class="card-title"><span>시즌 승/패 그래프</span></div>
+        <canvas id="seasonChart" height="160"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">
+          <span>시즌 순위표</span>
           <select id="seasonSort" class="btn sm" style="width:auto;" onchange="render()">
-            <option value="wins">승순 정렬</option>
-            <option value="rate">승률순 정렬</option>
+            <option value="wins">승순</option>
+            <option value="rate">승률순</option>
             <option value="streak">최다연승순</option>
           </select>
         </div>
         <table>
-          <thead><tr><th>멤버</th><th>승</th><th>패</th><th>승률</th><th>최다연승</th><th>최다연패</th><th>스킵전</th><th>칭호전</th><th>벌레</th></tr></thead>
+          <thead><tr><th>멤버</th><th>승</th><th>패</th><th>승률</th><th>연승</th><th>연패</th><th>벌레</th></tr></thead>
           <tbody id="seasonTable"></tbody>
         </table>
       </div>
     </section>
 
+    <!-- 페이지 4: 칭호함 · 명예의 전당 -->
     <section class="page" id="page-hall">
-      <div class="card"><h3>전설 · 멸망 기록</h3><div id="hallCards" class="grid-3"></div></div>
       <div class="card" id="titleLockerCard"></div>
-      <div class="card"><h3>지난 시즌 아카이브</h3><div id="seasonArchive" class="sub">아직 마감된 시즌이 없습니다.</div></div>
-    </section>
-
-    <section class="page" id="page-settings">
       <div class="card">
-        <h3>음향 슬롯 상태 (저장소 루트 MP3 자동 연결)</h3>
-        <div class="row">
-          <button class="btn sm ok" onclick="playSound('win')">승리음 테스트</button>
-          <button class="btn sm danger" onclick="playSound('lose')">패배음 테스트</button>
-          <button class="btn sm warn" onclick="playSound('cheer')">칭호/응원음 테스트</button>
-        </div>
-        <div class="sub" style="margin-top:6px;">파일명: <code>bgm.mp3</code>(로그인 화면 전용), <code>win.mp3</code>, <code>lose.mp3</code>, <code>cheer.mp3</code></div>
+        <div class="card-title"><span>전설 · 멸망 기록</span></div>
+        <div id="hallCards" class="grid-3"></div>
       </div>
       <div class="card">
-        <h3>매치 히스토리 · 로그 삭제 (구인혁 전용)</h3>
-        <div class="row" style="margin-bottom:8px;justify-content:space-between;">
+        <div class="card-title"><span>지난 시즌 아카이브</span></div>
+        <div id="seasonArchive" class="sub">아직 마감된 시즌이 없습니다.</div>
+      </div>
+    </section>
+
+    <!-- 페이지 5: 로그 · 설정 -->
+    <section class="page" id="page-settings">
+      <div class="card">
+        <div class="card-title"><span>효과음 테스트</span></div>
+        <div class="row">
+          <button class="btn sm ok" onclick="playSound('win')">승리음</button>
+          <button class="btn sm danger" onclick="playSound('lose')">패배음</button>
+          <button class="btn sm warn" onclick="playSound('cheer')">칭호/응원음</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>매치 · 칭호 로그</span>
           <div class="row">
             <select id="monthFilter" class="btn sm" style="width:auto;" onchange="renderLogs()"></select>
             <select id="logTypeFilter" class="btn sm" style="width:auto;" onchange="renderLogs()">
-              <option value="ALL">전체 로그</option>
-              <option value="TITLE">칭호변동만</option>
+              <option value="ALL">전체</option>
+              <option value="TITLE">칭호만</option>
             </select>
-          </div>
-          <div class="row">
-            <button class="btn sm danger" id="adminClearFilteredLogsBtn" onclick="clearFilteredLogs()">선택 로그 삭제</button>
-            <button class="btn sm danger" id="adminClearLogsBtn" onclick="clearAllLogs()">로그 전체 삭제</button>
           </div>
         </div>
         <div class="log-box" id="logBox"></div>
-      </div>
-      <div class="card">
-        <h3>멤버 프로필 사진 (구인혁 전용 · PC 파일 자동 축소 저장)</h3>
-        <div class="avatar-grid" id="avatarInputs"></div>
-        <div class="row">
-          <button class="btn sm primary" id="saveAvatarsBtn" onclick="saveAvatarsOnly()">프로필 사진 저장</button>
-          <button class="btn sm" id="clearAvatarsBtn" onclick="clearAllAvatars()">사진 전체 삭제</button>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn sm danger" id="adminClearFilteredLogsBtn" onclick="clearFilteredLogs()">선택 로그 삭제</button>
+          <button class="btn sm danger" id="adminClearLogsBtn" onclick="clearAllLogs()">전체 삭제</button>
         </div>
       </div>
+
       <div class="card">
-        <h3>구인혁 관리자 설정</h3>
-        <div class="sub" style="margin-bottom:8px;">PIN 적용·변경·로그 삭제·사진 변경·전체 초기화는 구인혁(7433) 전용입니다.</div>
+        <div class="card-title"><span>멤버 프로필 사진 (구인혁 전용)</span></div>
+        <div class="avatar-grid" id="avatarInputs"></div>
+        <div class="row">
+          <button class="btn sm primary" id="saveAvatarsBtn" onclick="saveAvatarsOnly()">사진 저장</button>
+          <button class="btn sm" id="clearAvatarsBtn" onclick="clearAllAvatars()">전체 삭제</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>관리자 설정 (구인혁 전용)</span></div>
         <textarea id="backupArea" placeholder="백업 JSON"></textarea>
         <div class="row" style="margin-top:8px;">
           <button class="btn sm primary" id="adminPinBtn" onclick="applyPresetPinsToDb()">지정 PIN 적용</button>
-          <button class="btn sm" id="adminChangePinBtn" onclick="changePinModal()">PIN 개별 변경</button>
-          <button class="btn sm" onclick="exportBackup()">백업 복사</button>
+          <button class="btn sm" id="adminChangePinBtn" onclick="changePinModal()">PIN 변경</button>
+          <button class="btn sm" onclick="exportBackup()">백업 생성</button>
           <button class="btn sm" onclick="archiveAndResetSeason()">시즌 마감</button>
           <button class="btn sm danger" onclick="resetTodayOnly()">오늘 초기화</button>
           <button class="btn sm danger" id="adminFullResetBtn" onclick="fullResetAllData()">전체 초기화</button>
@@ -332,6 +534,26 @@
     </section>
   </div>
 
+  <!-- 하단 고정 입체 탭바 -->
+  <nav class="bottom-nav" id="bottomNav" style="display:none;">
+    <button class="nav-btn" data-page="attendance" onclick="switchPage('attendance')">
+      <span class="ico">👤</span><span>출석</span>
+    </button>
+    <button class="nav-btn active" data-page="active" onclick="switchPage('active')">
+      <span class="ico">⊞</span><span>보드</span>
+    </button>
+    <button class="nav-btn" data-page="season" onclick="switchPage('season')">
+      <span class="ico">📊</span><span>통계</span>
+    </button>
+    <button class="nav-btn" data-page="hall" onclick="switchPage('hall')">
+      <span class="ico">👑</span><span>칭호</span>
+    </button>
+    <button class="nav-btn" data-page="settings" onclick="switchPage('settings')">
+      <span class="ico">⚙️</span><span>설정</span>
+    </button>
+  </nav>
+
+  <!-- 모달 & 토스트 -->
   <div class="modal-bg" id="modalBg">
     <div class="modal">
       <div class="modal-title" id="modalTitle">알림</div>
@@ -365,17 +587,10 @@
     const DEFAULT_AVATARS = { "구인혁": "", "배병준": "", "박기덕": "", "박승대": "" };
     const HOLIDAY_EVE_DATES = new Set(["2026-12-24", "2026-12-31", "2027-02-06", "2027-02-07", "2027-02-08", "2027-05-04", "2027-09-13", "2027-09-14"]);
     const DAY_MS = 86400000;
-    const RESET_HOUR = 9; // 매일 오전 9시 무조건 초기화
+    const RESET_HOUR = 9;
 
-    // ==========================================
-    // 사운드 매니저 (BGM은 로그인 화면 전용)
-    // ==========================================
-    const SOUND_FILES = {
-      bgm: "./bgm.mp3",
-      win: "./win.mp3",
-      lose: "./lose.mp3",
-      cheer: "./cheer.mp3"
-    };
+    // 사운드 (BGM은 로그인 화면 전용)
+    const SOUND_FILES = { bgm: "./bgm.mp3", win: "./win.mp3", lose: "./lose.mp3", cheer: "./cheer.mp3" };
     const sounds = {};
     let isMuted = localStorage.getItem("jeungbaram_muted") === "true";
 
@@ -383,37 +598,27 @@
       Object.entries(SOUND_FILES).forEach(([key, path]) => {
         const audio = new Audio(path);
         audio.preload = "none";
-        if (key === "bgm") {
-          audio.loop = true;
-          audio.volume = 0.25;
-        } else {
-          audio.volume = 0.7;
-        }
+        if (key === "bgm") { audio.loop = true; audio.volume = 0.25; }
+        else { audio.volume = 0.7; }
         sounds[key] = audio;
       });
     }
     function syncGateBgm() {
       if (!sounds.bgm) return;
-      if (!currentAuthedMember && !isMuted) {
-        sounds.bgm.play().catch(() => {});
-      } else {
-        sounds.bgm.pause();
-        sounds.bgm.currentTime = 0;
-      }
+      if (!currentAuthedMember && !isMuted) sounds.bgm.play().catch(() => {});
+      else { sounds.bgm.pause(); sounds.bgm.currentTime = 0; }
     }
     function playSound(name) {
       if (isMuted || !sounds[name]) return;
       if (name === "bgm" && currentAuthedMember) return;
-      const audio = sounds[name];
-      if (name !== "bgm") audio.currentTime = 0;
-      audio.play().catch(() => {});
+      const a = sounds[name];
+      if (name !== "bgm") a.currentTime = 0;
+      a.play().catch(() => {});
     }
     function toggleBgm() {
       if (!sounds.bgm || currentAuthedMember) return;
       if (sounds.bgm.paused) {
-        if (!isMuted) {
-          sounds.bgm.play().then(() => updateAudioButtons()).catch(() => toast("bgm.mp3 확인 또는 재생 허용 필요"));
-        }
+        if (!isMuted) sounds.bgm.play().then(updateAudioButtons).catch(() => toast("bgm.mp3 재생 허용 필요"));
       } else {
         sounds.bgm.pause();
         updateAudioButtons();
@@ -422,22 +627,18 @@
     function toggleMuteUI() {
       isMuted = !isMuted;
       localStorage.setItem("jeungbaram_muted", String(isMuted));
-      if (isMuted) {
-        if (sounds.bgm) { sounds.bgm.pause(); sounds.bgm.currentTime = 0; }
-      } else {
-        syncGateBgm();
-      }
+      if (isMuted && sounds.bgm) { sounds.bgm.pause(); sounds.bgm.currentTime = 0; }
+      else syncGateBgm();
       updateAudioButtons();
       toast(isMuted ? "음소거 ON" : "음소거 OFF");
     }
     function updateAudioButtons() {
-      const bgmBtn = document.getElementById("bgmBtn");
       const muteBtn = document.getElementById("muteBtn");
-      if (bgmBtn) {
-        bgmBtn.disabled = !!currentAuthedMember;
-        bgmBtn.textContent = currentAuthedMember ? "BGM(로그인전용)" : (sounds.bgm && !sounds.bgm.paused ? "BGM 정지" : "BGM 재생");
-      }
-      if (muteBtn) muteBtn.textContent = isMuted ? "음소거 ON" : "음소거 OFF";
+      const gateMuteBtn = document.getElementById("gateMuteBtn");
+      const gateBgmBtn = document.getElementById("gateBgmBtn");
+      if (muteBtn) { muteBtn.textContent = isMuted ? "🔇" : "🔊"; muteBtn.classList.toggle("muted", isMuted); }
+      if (gateMuteBtn) gateMuteBtn.textContent = isMuted ? "음소거 ON" : "음소거 OFF";
+      if (gateBgmBtn) gateBgmBtn.textContent = (sounds.bgm && !sounds.bgm.paused) ? "BGM 정지" : "BGM 재생";
     }
 
     let currentAuthedMember = null;
@@ -476,12 +677,9 @@
       }
       return null;
     }
-    function renderMergedName(name, mem, small = false) {
+    function renderTitleBadge(mem) {
       const t = getDisplayTitle(mem);
-      const chip = t
-        ? `<span class="merged-title ${t.cls} ${small ? "sm" : ""}">${name} ${t.icon} ${t.label}</span>`
-        : `<span class="member-name" style="${small ? "font-size:12px;" : ""}">${name}</span>`;
-      return `<div class="identity">${chip}</div>`;
+      return t ? `<span class="merged-title ${t.cls}">${t.icon} ${t.label}</span>` : "";
     }
     function renderAvatar(name, mem) {
       const url = (state.avatars && state.avatars[name]) || "";
@@ -558,39 +756,27 @@
       render();
     }
 
-    // 오전 9시 기준 영업일 키 (00:00~08:59은 전날로 취급)
-    function getResetDate(d = new Date()) {
-      return new Date(d.getTime() - RESET_HOUR * 3600000);
-    }
+    function getResetDate(d = new Date()) { return new Date(d.getTime() - RESET_HOUR * 3600000); }
     function todayKey(d = new Date()) {
       const s = getResetDate(d);
       return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
     }
     function isWeekendOrHolidayEve(member, d = new Date()) {
-      const s = getResetDate(d);
-      const dow = s.getDay();
-      const isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
+      const s = getResetDate(d), dow = s.getDay(), isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
       if (member === "박기덕" && dow === 5 && !isEve) return false;
       return dow === 5 || dow === 6 || isEve;
     }
     function getStartHourForMember(member, d = new Date()) { return isWeekendOrHolidayEve(member, d) ? 18 : 21; }
     function isRankedTime(member, d = new Date()) {
       const hour = d.getHours();
-      if (hour < RESET_HOUR) return true; // 자정~08:59는 전날 퇴근전 연장
+      if (hour < RESET_HOUR) return true;
       return hour >= getStartHourForMember(member, d);
     }
     function getPhaseInfo(d = new Date()) {
-      const hour = d.getHours();
-      const s = getResetDate(d);
-      const dow = s.getDay();
-      const isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
+      const hour = d.getHours(), s = getResetDate(d), dow = s.getDay(), isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
       const cut = (dow === 5 || dow === 6 || isEve) ? 18 : 21;
       const autoRanked = hour < RESET_HOUR || hour >= cut;
-      return {
-        cut,
-        autoRanked,
-        label: autoRanked ? (hour < RESET_HOUR ? `퇴근전 연장 (09:00 리셋)` : "퇴근전 구간") : `대기 구간 (${cut}시 전환)`
-      };
+      return { cut, autoRanked, label: autoRanked ? (hour < RESET_HOUR ? "연장 구간 (09:00 리셋)" : "퇴근전 구간") : `대기 구간 (${cut}시 시작)` };
     }
 
     function defaultState() {
@@ -606,14 +792,14 @@
         };
       });
       return {
-        seedVersion: SKIP_SEED_VERSION,
-        dateKey: todayKey(), startedAt: null, endedAt: null, funModeUnlocked: false, funModeActive: false,
-        avatars: { ...DEFAULT_AVATARS }, members, logs: [], archives: [], snapshots: {}
+        seedVersion: SKIP_SEED_VERSION, dateKey: todayKey(), startedAt: null, endedAt: null,
+        funModeUnlocked: false, funModeActive: false, avatars: { ...DEFAULT_AVATARS },
+        members, logs: [], archives: [], snapshots: {}
       };
     }
 
     let state = defaultState();
-    function toast(msg) { const el = document.getElementById("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(window.__tt); window.__tt = setTimeout(() => el.classList.remove("show"), 2400); }
+    function toast(msg) { const el = document.getElementById("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(window.__tt); window.__tt = setTimeout(() => el.classList.remove("show"), 2300); }
     function saveState(reason = "", isTitleLog = false, tag = "MATCH") {
       state.logs = state.logs || [];
       if (reason) {
@@ -664,7 +850,7 @@
       try {
         if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
         dbRef = firebase.database().ref("jeungbaram/room_main");
-        const p = document.getElementById("syncPill"); p.textContent = "DB 연결됨"; p.className = "pill live";
+        document.getElementById("syncDot").classList.add("live");
         document.getElementById("gateStatus").textContent = "DB 연결됨 · 이름과 4자리 PIN을 입력하세요.";
         dbRef.on("value", snap => {
           const r = snap.val();
@@ -684,9 +870,15 @@
           } else dbRef.set(state);
         });
       } catch {
-        const p = document.getElementById("syncPill"); p.textContent = "로컬 모드"; p.className = "pill warn";
         document.getElementById("gateStatus").textContent = "로컬 모드 · PIN 입력 후 입장하세요.";
       }
+    }
+
+    function switchPage(id) {
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.page === id));
+      document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + id));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (id === "season") renderChart();
     }
 
     function compressImageFileToDataUrl(file, size = 128) {
@@ -709,7 +901,6 @@
         reader.onerror = reject; reader.readAsDataURL(file);
       });
     }
-
     async function handleAvatarFileChange(member, inputEl) {
       if (!isAdmin()) { inputEl.value = ""; return await showAlert("권한 없음", "구인혁(7433) 관리자만 사진을 바꿀 수 있습니다."); }
       const file = inputEl.files?.[0]; if (!file) return;
@@ -732,11 +923,6 @@
       saveState("구인혁 관리자가 프로필 사진 삭제", false, "SYS"); toast("사진 전체 삭제 완료");
     }
 
-    function switchPage(id) {
-      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.page === id));
-      document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + id));
-      if (id === "season") renderChart();
-    }
     async function changePinModal() {
       if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
       const res = await openModal({ title: "PIN 개별 변경", desc: "새 4자리 PIN을 입력하세요.", html: `<select id="cSel" style="margin-bottom:8px;">${MEMBERS.map(m => `<option value="${m}">${m}</option>`).join("")}</select><input id="cNew" type="password" inputmode="numeric" maxlength="4" placeholder="새 4자리 PIN" />`, onOk: () => { const member = document.getElementById("cSel").value, newPin = (document.getElementById("cNew").value || "").trim(); if (!/^\d{4}$/.test(newPin)) { setModalError("숫자 4자리를 입력하세요."); return false; } return { member, newPin }; } });
@@ -848,8 +1034,7 @@
           mem.challenge = "none"; mem.titleStage = 0; mem.leftDone = true; return;
         }
         if (mem.challenge === "skip") {
-          mem.skipSuccess++;
-          playSound("cheer");
+          mem.skipSuccess++; playSound("cheer");
           if (interactive && await askYesNo("2연승 달성", "스킵권 1개를 챙기고(0승 초기화) 진행할까요? 아니면 3연승 칭호권 도전을 하시겠습니까?", "칭호권 도전", "스킵권 챙기기")) { mem.challenge = "title"; mem.titleStage = 1; return; }
           mem.skips = Math.min(2, mem.skips + 1); mem.rankedWins = 0; mem.leftDone = false; mem.challenge = "none";
           if (interactive) await showAlert("스킵권 획득", `스킵권(${mem.skips}/2)을 챙겼습니다. 승수가 0으로 초기화되었습니다.`); return;
@@ -876,7 +1061,7 @@
       }
     }
     async function recordMatch(name, isWin) {
-      if (busyAction) return;
+      if (busyAction || !name) return;
       if (!canEditMember(name)) return await showAlert("권한 없음", "본인 승·패만 기록할 수 있습니다.");
       if (!(await askYesNo(isWin ? "승리 확인" : "패배 확인", `${name}님 ${isWin ? "승리" : "패배"}가 맞습니까?`))) return;
       busyAction = true; render();
@@ -884,17 +1069,17 @@
         captureSnapshot(name);
         playSound(isWin ? "win" : "lose");
         await applySingleResultInteractive(name, isWin, true);
-        saveState(`${name} ${isWin ? "승리" : "패배"} 기록 (되돌리기 가능)`, false, isWin ? "WIN" : "LOSS");
+        saveState(`${name} ${isWin ? "승리" : "패배"} 기록`, false, isWin ? "WIN" : "LOSS");
         toast(`${name} ${isWin ? "승리" : "패배"} 반영됨`);
       } finally { busyAction = false; render(); }
     }
     async function undoMemberRecord(name) {
-      if (!canEditMember(name)) return await showAlert("권한 없음", "본인 기록만 되돌릴 수 있습니다.");
+      if (!name || !canEditMember(name)) return await showAlert("권한 없음", "본인 기록만 되돌릴 수 있습니다.");
       const snap = state.snapshots?.[name]; if (!snap) return await showAlert("불가", "되돌릴 스냅샷이 없습니다.");
       state.members[name] = snap; delete state.snapshots[name]; saveState(`${name} 직전 기록 되돌리기`, false, "SYS"); toast("되돌리기 완료");
     }
     async function leaveAsWorm(name) {
-      if (!canEditMember(name)) return await showAlert("권한 없음", "본인만 처리할 수 있습니다.");
+      if (!name || !canEditMember(name)) return await showAlert("권한 없음", "본인만 처리할 수 있습니다.");
       if (!(await askYesNo("중도 퇴근", "중도 퇴근 시 3일 강제 칭호(저는 벌레 패배자 입니다.)가 부여됩니다. 진행할까요?"))) return;
       const mem = state.members[name]; mem.leftDone = true; mem.wormCount++; mem.forcedBadTitle = "벌레"; mem.forcedBadUntil = Date.now() + badTitleTtlMs("벌레");
       playSound("lose");
@@ -906,18 +1091,16 @@
       playSound("cheer");
       saveState(`${name} 칭호함 착용 변경`, true, "TITLE");
     }
-    function getActiveParticipants() { return MEMBERS.filter(m => state.members[m]?.attendance === "available" && !state.members[m]?.leftDone); }
-    function enterFunMode() { if (!state.funModeUnlocked) return; state.funModeActive = !state.funModeActive; saveState(state.funModeActive ? "즐겜 모드 진입" : "즐겜 모드 종료", false, "SYS"); }
     function copySummary() {
       const done = MEMBERS.filter(m => state.members[m]?.leftDone);
       const wait = MEMBERS.filter(m => !state.members[m]?.leftDone && state.members[m]?.etaTime).map(m => `${m}(${state.members[m].etaTime})`);
       const skips = MEMBERS.map(m => `${m}:${state.members[m]?.skips ?? 0}`).join(" ");
       const txt = `[${state.dateKey}] 퇴근완료(${done.length}): ${done.join(",") || "없음"} | 대기: ${wait.join(",") || "없음"} | 스킵: ${skips}`;
       if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(txt).then(() => toast("단톡방 요약 복사됨")).catch(() => toast("임베드 환경이라 복사 제한됨"));
+        navigator.clipboard.writeText(txt).then(() => toast("단톡방 요약 복사됨")).catch(() => toast("복사 실패"));
       } else toast("요약: " + txt);
     }
-    function exportBackup() { const a = document.getElementById("backupArea"); a.value = JSON.stringify(state, null, 2); toast("백업 JSON 생성됨"); }
+    function exportBackup() { document.getElementById("backupArea").value = JSON.stringify(state, null, 2); toast("백업 JSON 생성됨"); }
     async function archiveAndResetSeason() {
       if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
       if (!(await askYesNo("시즌 마감", "현재 시즌을 아카이브에 저장하고 새 시즌을 시작할까요?"))) return;
@@ -934,7 +1117,7 @@
       document.getElementById("avatarInputs").innerHTML = MEMBERS.map(m => {
         const src = draftAvatars[m] || (state.avatars && state.avatars[m]) || "";
         const preview = src ? `<img class="avatar" src="${src}" alt="${m}" />` : `<div class="avatar">${m.slice(0, 1)}</div>`;
-        return `<div class="avatar-card"><div class="avatar-preview-row">${preview}<div><div style="font-weight:800;font-size:13px;">${m}</div><div class="sub">${src ? "등록됨" : "미등록"}</div></div></div><input type="file" accept="image/*" onchange="handleAvatarFileChange('${m}', this)" ${adminOk ? "" : "disabled"} /></div>`;
+        return `<div class="avatar-card"><div class="row">${preview}<strong style="font-size:13px;">${m}</strong></div><input type="file" accept="image/*" onchange="handleAvatarFileChange('${m}', this)" ${adminOk ? "" : "disabled"} /></div>`;
       }).join("");
     }
 
@@ -944,21 +1127,123 @@
       const authed = !!currentAuthedMember;
       document.getElementById("gateScreen").style.display = authed ? "none" : "flex";
       document.getElementById("appShell").style.display = authed ? "block" : "none";
+      document.getElementById("bottomNav").style.display = authed ? "grid" : "none";
       if (!authed) return;
 
-      const phase = getPhaseInfo(), avail = MEMBERS.filter(m => state.members[m]?.attendance === "available"), active = getActiveParticipants();
-      const etas = MEMBERS.filter(m => state.members[m]?.etaTime).map(m => `${m} ${state.members[m].etaTime}`);
+      const me = state.members[currentAuthedMember];
+      const myTarget = isWeekendOrHolidayEve(currentAuthedMember) ? 2 : 1;
+      const phase = getPhaseInfo();
+      const doneCount = MEMBERS.filter(m => state.members[m]?.leftDone).length;
+      const availCount = MEMBERS.filter(m => state.members[m]?.attendance === "available").length;
 
-      document.getElementById("modeSubtitle").textContent = `세션 ${state.dateKey} (09:00 리셋) · ${phase.label} · 인증: ${currentAuthedMember}${isAdmin() ? " (관리자)" : ""}`;
-      document.getElementById("logoutBtn").style.display = "inline-flex";
-      document.getElementById("squadBanner").textContent = `스쿼드 브리핑: 출석 ${avail.length}/4명 · 진행 ${active.length}명${etas.length ? " · 합류예정: " + etas.join(", ") : ""}`;
-      document.getElementById("matrixBanner").textContent = "매트릭스: " + MEMBERS.map(m => {
-        const mem = state.members[m], t = isWeekendOrHolidayEve(m) ? 2 : 1;
-        return `${m}(${mem.leftDone ? "완" : `${mem.rankedWins}/${t}`}, 스킵${mem.skips})`;
-      }).join(" · ");
-      document.getElementById("attPhase").textContent = phase.label;
-      document.getElementById("attCount").textContent = `${avail.length} / 4명`;
+      document.getElementById("headerName").textContent = `${currentAuthedMember}님`;
+      document.getElementById("headerTitleBadge").innerHTML = renderTitleBadge(me);
+      document.getElementById("noticeText").textContent = `${phase.label} · 매일 09:00 자동 리셋`;
+      document.getElementById("quickSkipLabel").textContent = `스킵권 (${me.skips}/2)`;
+      document.getElementById("quickUndoBtn").disabled = !state.snapshots?.[currentAuthedMember] || busyAction;
 
+      // 메인 요약 히어로 카드
+      document.getElementById("heroCard").innerHTML = `
+        <div class="hero-top">
+          <span class="hero-label">오늘 나의 퇴근 현황 · ${isWeekendOrHolidayEve(currentAuthedMember) ? "주말 2연승" : "평일 1승"} 목표</span>
+          <span class="pill-stat ${me.leftDone ? "done" : "warn"}">${me.leftDone ? "퇴근완료" : (me.challenge === "skip" ? "스킵전" : me.challenge === "title" ? "칭호전" : "진행중")}</span>
+        </div>
+        <div class="hero-status">
+          <span>${me.rankedWins}승 / ${myTarget}승 · ${me.leftDone ? "퇴근완료!" : "진행중"}</span>
+          <span class="hero-dot ${me.leftDone ? "" : "ing"}"></span>
+        </div>
+        <div class="hero-meta">오늘 ${me.todayLosses || 0}패 · 연승 ${me.streak} · 연패 ${me.lossStreak || 0} · 스킵 ${me.skips}/2</div>
+        <div class="hero-actions">
+          <button class="hero-btn" onclick="startToday('${currentAuthedMember}')" ${busyAction ? "disabled" : ""}>당일 시작</button>
+          <button class="hero-btn win" onclick="recordMatch('${currentAuthedMember}',true)" ${busyAction ? "disabled" : ""}>승리 기록 ⚡</button>
+          <button class="hero-btn lose" onclick="recordMatch('${currentAuthedMember}',false)" ${busyAction ? "disabled" : ""}>패배 기록 💀</button>
+        </div>
+      `;
+
+      // 멤버별 퇴근 보드
+      document.getElementById("boardCountSub").textContent = `완료 ${doneCount} / 출석 ${availCount}`;
+      document.getElementById("memberBoardList").innerHTML = MEMBERS.map(n => {
+        const mem = state.members[n];
+        const t = isWeekendOrHolidayEve(n) ? 2 : 1;
+        const pct = mem.leftDone ? 100 : Math.min(100, Math.round((mem.rankedWins / t) * 100));
+        return `
+          <div class="member-row">
+            <div class="member-left">
+              ${renderAvatar(n, mem)}
+              <div class="member-info">
+                <div class="member-top-line">
+                  <span class="member-name">${n}</span>
+                  ${renderTitleBadge(mem)}
+                </div>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+              </div>
+            </div>
+            <div class="member-right">
+              <span class="pill-stat ${mem.leftDone ? "done" : ""}">${mem.leftDone ? `${t}/${t} 완` : `${mem.rankedWins}/${t} 진행`}</span>
+              <span class="sub" style="font-size:11px;">${mem.todayLosses || 0}패 · 스킵 ${mem.skips}/2</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // 출석 페이지
+      document.getElementById("attPhaseLabel").textContent = `${availCount}/4명 가능`;
+      document.getElementById("attendanceList").innerHTML = MEMBERS.map(n => {
+        const mem = state.members[n];
+        const lb = mem.attendance === "available" ? "가능" : (mem.attendance === "maybe" ? "미정" : "불가");
+        const locked = !canEditMember(n) ? "disabled" : "";
+        return `
+          <div class="member-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="row" style="justify-content:space-between;">
+              <div class="row">${renderAvatar(n, mem)}<strong>${n}</strong>${renderTitleBadge(mem)}</div>
+              <span class="pill-stat">${lb}${mem.etaTime ? " · " + mem.etaTime : ""}</span>
+            </div>
+            <div class="row">
+              <button class="btn sm ok" onclick="setAttendance('${n}','available')" ${locked}>가능</button>
+              <button class="btn sm warn" onclick="setAttendance('${n}','maybe')" ${locked}>미정</button>
+              <button class="btn sm danger" onclick="setAttendance('${n}','absent')" ${locked}>불가</button>
+              <button class="btn sm primary" onclick="startToday('${n}')" ${locked}>시작</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // 시즌 통계
+      const sortMode = document.getElementById("seasonSort")?.value || "wins";
+      const sorted = [...MEMBERS].sort((a, b) => {
+        const ma = state.members[a], mb = state.members[b];
+        const ta = ma.seasonWins + ma.seasonLosses, tb = mb.seasonWins + mb.seasonLosses;
+        if (sortMode === "rate") return (tb ? mb.seasonWins / tb : 0) - (ta ? ma.seasonWins / ta : 0);
+        if (sortMode === "streak") return (mb.maxStreak || 0) - (ma.maxStreak || 0);
+        return mb.seasonWins - ma.seasonWins;
+      });
+      document.getElementById("seasonTable").innerHTML = sorted.map(m => {
+        const mem = state.members[m], tot = mem.seasonWins + mem.seasonLosses;
+        return `<tr><td><strong>${m}</strong></td><td>${mem.seasonWins}</td><td>${mem.seasonLosses}</td><td>${tot ? ((mem.seasonWins / tot) * 100).toFixed(0) + "%" : "-"}</td><td>${mem.maxStreak || 0}</td><td>${mem.maxLossStreak || 0}</td><td>${mem.wormCount}</td></tr>`;
+      }).join("");
+
+      // 칭호함 & 명예의 전당
+      const owned = Object.entries(me.ownedGoodTitles || {});
+      const badInfo = me.forcedBadTitle ? `<div class="sub" style="color:#fca5a5;margin-bottom:8px;">강제 칭호: ${badTitleMeta(me.forcedBadTitle)?.label || me.forcedBadTitle} (${formatRemaining(me.forcedBadUntil)})</div>` : "";
+      document.getElementById("titleLockerCard").innerHTML = `
+        <div class="card-title"><span>내 칭호함 (${currentAuthedMember})</span><span class="sub">스킵 ${me.skips}/2</span></div>
+        ${badInfo}
+        ${owned.length ? `<div class="row">${owned.map(([t, exp]) => `<button class="btn sm ${me.equippedGoodTitle === t ? "primary" : ""}" onclick="equipTitle('${currentAuthedMember}','${t}')">${me.equippedGoodTitle === t ? "해제" : "착용"}: ${t} (${formatRemaining(exp)})</button>`).join("")}</div>` : `<div class="sub">보유 중인 좋은 칭호가 없습니다.</div>`}
+      `;
+
+      const topS = [...MEMBERS].sort((a, b) => (state.members[b].maxStreak || 0) - (state.members[a].maxStreak || 0))[0];
+      const topL = [...MEMBERS].sort((a, b) => (state.members[b].maxLossStreak || 0) - (state.members[a].maxLossStreak || 0))[0];
+      const topW = [...MEMBERS].sort((a, b) => (state.members[b].wormCount || 0) - (state.members[a].wormCount || 0))[0];
+      document.getElementById("hallCards").innerHTML = `
+        <div class="stat-box"><div class="k">최다 연승</div><div class="v">${topS} (${state.members[topS].maxStreak || 0})</div></div>
+        <div class="stat-box"><div class="k">최다 연패</div><div class="v">${topL} (${state.members[topL].maxLossStreak || 0})</div></div>
+        <div class="stat-box"><div class="k">최다 벌레</div><div class="v">${topW} (${state.members[topW].wormCount || 0})</div></div>
+      `;
+      document.getElementById("seasonArchive").innerHTML = (state.archives || []).length
+        ? state.archives.map(a => `<div style="margin-bottom:4px;"><strong>${a.closedAt}</strong>: ${a.summary.map(s => `${s.name} ${s.wins}W/${s.losses}L`).join(", ")}</div>`).join("")
+        : "아직 마감된 시즌이 없습니다.";
+
+      // 관리자 버튼 제어 및 로그/아바타
       document.getElementById("adminPinBtn").disabled = !isAdmin();
       document.getElementById("adminChangePinBtn").disabled = !isAdmin();
       document.getElementById("adminFullResetBtn").disabled = !isAdmin();
@@ -966,51 +1251,11 @@
       document.getElementById("adminClearFilteredLogsBtn").disabled = !isAdmin();
       renderAvatarSettings();
 
-      document.getElementById("attendanceGrid").innerHTML = MEMBERS.map(n => {
-        const mem = state.members[n], lb = mem.attendance === "available" ? "가능" : (mem.attendance === "maybe" ? "미정" : "불가"), sh = getStartHourForMember(n), locked = !canEditMember(n) ? "disabled" : "";
-        return `<div class="member-card ${currentAuthedMember === n ? "authed" : ""}"><div class="member-head"><div class="profile-box">${renderAvatar(n, mem)}${renderMergedName(n, mem)}</div><span class="badge">${lb}${mem.etaTime ? " · " + mem.etaTime : ""}</span></div><div class="sub">${isWeekendOrHolidayEve(n) ? "주말 2연승룰" : "평일 1승룰"} (${sh}:00~08:59) · 스킵 ${mem.skips}/2</div><div class="row"><button class="btn sm ok" onclick="setAttendance('${n}','available')" ${locked}>가능</button><button class="btn sm warn" onclick="setAttendance('${n}','maybe')" ${locked}>미정</button><button class="btn sm danger" onclick="setAttendance('${n}','absent')" ${locked}>불가</button><button class="btn sm primary" onclick="startToday('${n}')" ${locked}>당일 시작</button></div></div>`;
-      }).join("");
-
-      const m = state.members[currentAuthedMember];
-      document.getElementById("actionDock").innerHTML = `<div class="row" style="justify-content:space-between;"><div><strong>${currentAuthedMember} 액션 바</strong><div class="sub">스킵 ${m.skips}/2</div></div><div class="row"><button class="btn sm primary" onclick="switchPage('hall')">칭호함</button><button class="btn sm danger" onclick="leaveAsWorm('${currentAuthedMember}')">중도퇴근</button></div></div>`;
-
-      document.getElementById("activeGrid").innerHTML = MEMBERS.map(n => {
-        const mem = state.members[n], t = isWeekendOrHolidayEve(n) ? 2 : 1, left = Math.max(0, t - mem.rankedWins);
-        const editable = canEditMember(n), locked = (editable && !busyAction) ? "" : "disabled", canU = editable && !busyAction && !!state.snapshots?.[n];
-        const pct = mem.leftDone ? 100 : Math.min(100, Math.round((mem.rankedWins / t) * 100));
-        return `<div class="member-card ${currentAuthedMember === n ? "authed" : ""}"><div class="member-head"><div class="profile-box">${renderAvatar(n, mem)}${renderMergedName(n, mem)}</div><div class="row">${(!mem.leftDone && left === 1) ? `<span class="badge warn">1승 남음</span>` : ""}<span class="badge">${mem.leftDone ? "퇴근완료" : "진행중"}</span></div></div><div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div><div class="sub">목표 ${mem.rankedWins}/${t} · 오늘 ${mem.todayLosses || 0}패 · 연승 ${mem.streak} · 연패 ${mem.lossStreak || 0} · 스킵 ${mem.skips}/2</div><div class="row"><button class="btn sm primary" onclick="startToday('${n}')" ${locked}>시작</button><button class="btn sm ok" onclick="recordMatch('${n}',true)" ${locked}>승</button><button class="btn sm danger" onclick="recordMatch('${n}',false)" ${locked}>패</button><button class="btn sm" onclick="undoMemberRecord('${n}')" ${canU ? "" : "disabled"}>되돌리기</button></div></div>`;
-      }).join("");
-
-      const doneC = MEMBERS.filter(m => state.members[m]?.leftDone).length;
-      document.getElementById("leaveBrief").textContent = `완료 ${doneC} / 진행 ${active.length}`;
-      document.getElementById("funModeBtn").disabled = !state.funModeUnlocked;
-
-      document.getElementById("rankedTable").innerHTML = MEMBERS.map(m => { const mem = state.members[m], t = isWeekendOrHolidayEve(m) ? 2 : 1; return `<tr><td>${renderMergedName(m, mem, true)}</td><td>${t}</td><td>${mem.rankedWins}</td><td>${mem.todayLosses || 0}</td><td>${mem.streak}</td><td>${mem.lossStreak || 0}</td><td>${mem.skips}</td><td>${mem.leftDone ? "완료" : "진행"}</td></tr>`; }).join("");
-
-      const sortMode = document.getElementById("seasonSort")?.value || "wins";
-      const sortedMembers = [...MEMBERS].sort((a, b) => {
-        const ma = state.members[a], mb = state.members[b], ta = ma.seasonWins + ma.seasonLosses, tb = mb.seasonWins + mb.seasonLosses;
-        if (sortMode === "rate") return (tb ? mb.seasonWins / tb : 0) - (ta ? ma.seasonWins / ta : 0);
-        if (sortMode === "streak") return (mb.maxStreak || 0) - (ma.maxStreak || 0);
-        return mb.seasonWins - ma.seasonWins;
-      });
-      document.getElementById("seasonTable").innerHTML = sortedMembers.map(m => { const mem = state.members[m], tot = mem.seasonWins + mem.seasonLosses; return `<tr><td>${m}</td><td>${mem.seasonWins}</td><td>${mem.seasonLosses}</td><td>${tot ? ((mem.seasonWins / tot) * 100).toFixed(1) + "%" : "-"}</td><td>${mem.maxStreak || 0}</td><td>${mem.maxLossStreak || 0}</td><td>${mem.skipSuccess}</td><td>${mem.titleSuccess}</td><td>${mem.wormCount}</td></tr>`; }).join("");
-
-      const topS = [...MEMBERS].sort((a, b) => (state.members[b].maxStreak || 0) - (state.members[a].maxStreak || 0))[0];
-      const topL = [...MEMBERS].sort((a, b) => (state.members[b].maxLossStreak || 0) - (state.members[a].maxLossStreak || 0))[0];
-      const topW = [...MEMBERS].sort((a, b) => (state.members[b].wormCount || 0) - (state.members[a].wormCount || 0))[0];
-      document.getElementById("hallCards").innerHTML = `<div class="card"><h3>최다 연승</h3><div>${topS} (${state.members[topS].maxStreak || 0})</div></div><div class="card"><h3>최다 연패</h3><div>${topL} (${state.members[topL].maxLossStreak || 0})</div></div><div class="card"><h3>최다 벌레</h3><div>${topW} (${state.members[topW].wormCount || 0})</div></div>`;
-
-      const locker = document.getElementById("titleLockerCard");
-      const mem = state.members[currentAuthedMember], owned = Object.entries(mem.ownedGoodTitles || {});
-      const badInfo = mem.forcedBadTitle ? `<div class="sub" style="color:#e6b3b3;margin-bottom:8px;">강제 칭호: ${badTitleMeta(mem.forcedBadTitle)?.label || mem.forcedBadTitle} (${formatRemaining(mem.forcedBadUntil)})</div>` : "";
-      locker.innerHTML = `<h3>내 칭호함 (${currentAuthedMember})</h3>${badInfo}${owned.length ? `<div class="row">${owned.map(([t, exp]) => `<button class="btn sm ${mem.equippedGoodTitle === t ? "primary" : ""}" onclick="equipTitle('${currentAuthedMember}','${t}')">${mem.equippedGoodTitle === t ? "해제" : "착용"}: ${t} (${formatRemaining(exp)})</button>`).join("")}</div>` : `<div class="sub">보유 중인 좋은 칭호가 없습니다.</div>`}`;
-
-      document.getElementById("seasonArchive").innerHTML = (state.archives || []).length ? state.archives.map(a => `<div style="margin-bottom:4px;"><strong>${a.closedAt}</strong>: ${a.summary.map(s => `${s.name} ${s.wins}W/${s.losses}L`).join(", ")}</div>`).join("") : "아직 마감된 시즌이 없습니다.";
-
       const logs = state.logs || [];
-      const months = [...new Set(["ALL", ...logs.map(l => l.month || todayKey().slice(0, 7))])], sel = document.getElementById("monthFilter"), cur = sel.value || "ALL";
-      sel.innerHTML = months.map(m => `<option value="${m}">${m === "ALL" ? "전체 월" : m}</option>`).join(""); sel.value = months.includes(cur) ? cur : "ALL";
+      const months = [...new Set(["ALL", ...logs.map(l => l.month || todayKey().slice(0, 7))])];
+      const sel = document.getElementById("monthFilter"), cur = sel.value || "ALL";
+      sel.innerHTML = months.map(m => `<option value="${m}">${m === "ALL" ? "전체 월" : m}</option>`).join("");
+      sel.value = months.includes(cur) ? cur : "ALL";
       renderLogs();
     }
 
@@ -1019,25 +1264,43 @@
       const list = (state.logs || []).filter(l => (m === "ALL" || (l.month || todayKey().slice(0, 7)) === m) && (tf === "ALL" || l.isTitle));
       const adminLocked = !isAdmin() ? "disabled" : "";
       document.getElementById("logBox").innerHTML = list.length
-        ? list.map(l => `<div class="log-row"><div class="log-main"><span class="log-tag ${l.isTitle ? "title" : ""}">${l.tag || "LOG"}</span><span class="mono">${l.month || todayKey().slice(0, 7)} ${l.time || ""}</span><span>${l.text}</span></div><button class="btn sm danger" onclick="deleteSingleLog('${l.id}')" ${adminLocked}>삭제</button></div>`).join("")
+        ? list.map(l => `<div class="log-row"><div class="log-main"><span class="log-tag ${l.isTitle ? "title" : ""}">${l.tag || "LOG"}</span><span class="mono" style="font-size:11px;color:var(--muted);">${l.time || ""}</span><span>${l.text}</span></div><button class="btn sm danger" onclick="deleteSingleLog('${l.id}')" ${adminLocked}>삭제</button></div>`).join("")
         : "<div class='sub'>기록 없음</div>";
     }
     function renderChart() {
-      const ctx = document.getElementById("seasonChart"); if (chartInstance) chartInstance.destroy();
-      chartInstance = new Chart(ctx, { type: "bar", data: { labels: MEMBERS, datasets: [{ label: "승", data: MEMBERS.map(m => state.members[m].seasonWins), backgroundColor: "#5ec2a0" }, { label: "패", data: MEMBERS.map(m => state.members[m].seasonLosses), backgroundColor: "#b55252" }] }, options: { responsive: true, scales: { y: { beginAtZero: true } } } });
+      const ctx = document.getElementById("seasonChart");
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: MEMBERS,
+          datasets: [
+            { label: "승", data: MEMBERS.map(m => state.members[m].seasonWins), backgroundColor: "#22c55e", borderRadius: 6 },
+            { label: "패", data: MEMBERS.map(m => state.members[m].seasonLosses), backgroundColor: "#ef4444", borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { color: "#cbd5e1" } } },
+          scales: {
+            x: { ticks: { color: "#cbd5e1" }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { color: "#8f9aa8" }, grid: { color: "rgba(255,255,255,0.06)" } }
+          }
+        }
+      });
     }
+
     setInterval(() => {
       if (currentAuthedMember) {
         const prevKey = state.dateKey;
         checkDailyRollover();
-        if (state.dateKey !== prevKey) {
-          saveState(`오전 9시 경과 → 세션 초기화 (${state.dateKey})`, false, "SYS");
-        }
+        if (state.dateKey !== prevKey) saveState(`오전 9시 경과 → 세션 초기화 (${state.dateKey})`, false, "SYS");
       }
       if (!state.startedAt || !currentAuthedMember) return;
       const sec = Math.max(0, Math.floor(((state.endedAt || Date.now()) - state.startedAt) / 1000));
       document.getElementById("workTimer").textContent = `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
     }, 1000);
+
     const localSaved = localStorage.getItem("jeungbaram_state_v1");
     if (localSaved) { try { state = Object.assign(defaultState(), JSON.parse(localSaved)); } catch {} }
     draftAvatars = { ...DEFAULT_AVATARS, ...(state.avatars || {}) };
