@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>증바람 퇴근 매니저</title>
-<link rel="manifest" href="./manifest.json" />
+  <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#14171a" />
   <script>
     if ("serviceWorker" in navigator) {
@@ -196,6 +196,8 @@
       </div>
       <div class="row">
         <span class="pill" id="syncPill">DB 확인 중</span>
+        <button class="btn sm" id="bgmBtn" onclick="toggleBgm()">BGM(로그인전용)</button>
+        <button class="btn sm" id="muteBtn" onclick="toggleMuteUI()">음소거 OFF</button>
         <button class="btn sm" id="logoutBtn" onclick="logoutPin()">해제</button>
         <button class="btn sm" onclick="copySummary()">요약 복사</button>
       </div>
@@ -212,7 +214,7 @@
     <section class="page active" id="page-attendance">
       <div class="squad-banner" id="squadBanner">스쿼드 현황 확인 중...</div>
       <div class="grid-3">
-        <div class="card"><h3>오늘 구간</h3><div id="attPhase" style="font-weight:800;font-size:14px;">-</div></div>
+        <div class="card"><h3>오늘 구간 (09:00 리셋)</h3><div id="attPhase" style="font-weight:800;font-size:14px;">-</div></div>
         <div class="card"><h3>출석 가능 인원</h3><div id="attCount" style="font-weight:800;font-size:14px;">-</div></div>
         <div class="card"><h3>게임 시작</h3><button class="btn primary" style="width:100%;" onclick="switchPage('active')">퇴근전 보드로 이동</button></div>
       </div>
@@ -220,7 +222,7 @@
       <div class="card">
         <h3>칭호 도감 · 합체 규칙</h3>
         <div class="rule-note">
-          퇴근·스킵권 판정은 평일 21시 / 주말·연휴 18시 이후 기준이며, 칭호 연승·연패는 시작 후 연속 기준으로 기록 시점 1회 처리됩니다.
+          매일 <strong>09:00 정각에 당일 세션이 초기화</strong>됩니다. 퇴근·스킵권 판정은 평일 21시 / 주말·연휴 18시 이후(자정~08:59 연장 포함) 기준이며, 칭호 연승·연패는 기록 시점 1회 처리됩니다.
           4·6연패 보유 중 좋은 칭호 획득 시 <strong>교체 확인 → 거절 시 2차 확인</strong>, 좋은 칭호 장착 중 4·6연패 시 <strong>기존 좋은 칭호 즉시 삭제</strong>됩니다.
         </div>
         <div class="dex-grid">
@@ -280,6 +282,15 @@
     </section>
 
     <section class="page" id="page-settings">
+      <div class="card">
+        <h3>음향 슬롯 상태 (저장소 루트 MP3 자동 연결)</h3>
+        <div class="row">
+          <button class="btn sm ok" onclick="playSound('win')">승리음 테스트</button>
+          <button class="btn sm danger" onclick="playSound('lose')">패배음 테스트</button>
+          <button class="btn sm warn" onclick="playSound('cheer')">칭호/응원음 테스트</button>
+        </div>
+        <div class="sub" style="margin-top:6px;">파일명: <code>bgm.mp3</code>(로그인 화면 전용), <code>win.mp3</code>, <code>lose.mp3</code>, <code>cheer.mp3</code></div>
+      </div>
       <div class="card">
         <h3>매치 히스토리 · 로그 삭제 (구인혁 전용)</h3>
         <div class="row" style="margin-bottom:8px;justify-content:space-between;">
@@ -354,6 +365,80 @@
     const DEFAULT_AVATARS = { "구인혁": "", "배병준": "", "박기덕": "", "박승대": "" };
     const HOLIDAY_EVE_DATES = new Set(["2026-12-24", "2026-12-31", "2027-02-06", "2027-02-07", "2027-02-08", "2027-05-04", "2027-09-13", "2027-09-14"]);
     const DAY_MS = 86400000;
+    const RESET_HOUR = 9; // 매일 오전 9시 무조건 초기화
+
+    // ==========================================
+    // 사운드 매니저 (BGM은 로그인 화면 전용)
+    // ==========================================
+    const SOUND_FILES = {
+      bgm: "./bgm.mp3",
+      win: "./win.mp3",
+      lose: "./lose.mp3",
+      cheer: "./cheer.mp3"
+    };
+    const sounds = {};
+    let isMuted = localStorage.getItem("jeungbaram_muted") === "true";
+
+    function initSounds() {
+      Object.entries(SOUND_FILES).forEach(([key, path]) => {
+        const audio = new Audio(path);
+        audio.preload = "none";
+        if (key === "bgm") {
+          audio.loop = true;
+          audio.volume = 0.25;
+        } else {
+          audio.volume = 0.7;
+        }
+        sounds[key] = audio;
+      });
+    }
+    function syncGateBgm() {
+      if (!sounds.bgm) return;
+      if (!currentAuthedMember && !isMuted) {
+        sounds.bgm.play().catch(() => {});
+      } else {
+        sounds.bgm.pause();
+        sounds.bgm.currentTime = 0;
+      }
+    }
+    function playSound(name) {
+      if (isMuted || !sounds[name]) return;
+      if (name === "bgm" && currentAuthedMember) return;
+      const audio = sounds[name];
+      if (name !== "bgm") audio.currentTime = 0;
+      audio.play().catch(() => {});
+    }
+    function toggleBgm() {
+      if (!sounds.bgm || currentAuthedMember) return;
+      if (sounds.bgm.paused) {
+        if (!isMuted) {
+          sounds.bgm.play().then(() => updateAudioButtons()).catch(() => toast("bgm.mp3 확인 또는 재생 허용 필요"));
+        }
+      } else {
+        sounds.bgm.pause();
+        updateAudioButtons();
+      }
+    }
+    function toggleMuteUI() {
+      isMuted = !isMuted;
+      localStorage.setItem("jeungbaram_muted", String(isMuted));
+      if (isMuted) {
+        if (sounds.bgm) { sounds.bgm.pause(); sounds.bgm.currentTime = 0; }
+      } else {
+        syncGateBgm();
+      }
+      updateAudioButtons();
+      toast(isMuted ? "음소거 ON" : "음소거 OFF");
+    }
+    function updateAudioButtons() {
+      const bgmBtn = document.getElementById("bgmBtn");
+      const muteBtn = document.getElementById("muteBtn");
+      if (bgmBtn) {
+        bgmBtn.disabled = !!currentAuthedMember;
+        bgmBtn.textContent = currentAuthedMember ? "BGM(로그인전용)" : (sounds.bgm && !sounds.bgm.paused ? "BGM 정지" : "BGM 재생");
+      }
+      if (muteBtn) muteBtn.textContent = isMuted ? "음소거 ON" : "음소거 OFF";
+    }
 
     let currentAuthedMember = null;
     let lastAuthedMember = localStorage.getItem("jeungbaram_last_member") || "구인혁";
@@ -460,6 +545,7 @@
       lastAuthedMember = member;
       localStorage.setItem("jeungbaram_last_member", member);
       document.getElementById("gatePin").value = "";
+      syncGateBgm();
       toast(`${member} 입장 완료`);
       render();
     }
@@ -467,20 +553,44 @@
       currentAuthedMember = null;
       document.getElementById("gatePin").value = "";
       setGateError("");
+      syncGateBgm();
       toast("잠금 상태로 돌아갔습니다.");
       render();
     }
 
-    function todayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+    // 오전 9시 기준 영업일 키 (00:00~08:59은 전날로 취급)
+    function getResetDate(d = new Date()) {
+      return new Date(d.getTime() - RESET_HOUR * 3600000);
+    }
+    function todayKey(d = new Date()) {
+      const s = getResetDate(d);
+      return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
+    }
     function isWeekendOrHolidayEve(member, d = new Date()) {
-      const dow = d.getDay(), isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
+      const s = getResetDate(d);
+      const dow = s.getDay();
+      const isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
       if (member === "박기덕" && dow === 5 && !isEve) return false;
       return dow === 5 || dow === 6 || isEve;
     }
     function getStartHourForMember(member, d = new Date()) { return isWeekendOrHolidayEve(member, d) ? 18 : 21; }
+    function isRankedTime(member, d = new Date()) {
+      const hour = d.getHours();
+      if (hour < RESET_HOUR) return true; // 자정~08:59는 전날 퇴근전 연장
+      return hour >= getStartHourForMember(member, d);
+    }
     function getPhaseInfo(d = new Date()) {
-      const dow = d.getDay(), hour = d.getHours(), isEve = HOLIDAY_EVE_DATES.has(todayKey(d)), cut = (dow === 5 || dow === 6 || isEve) ? 18 : 21;
-      return { cut, autoRanked: hour >= cut, label: hour >= cut ? "퇴근전 구간" : `대기 구간 (${cut}시 전환)` };
+      const hour = d.getHours();
+      const s = getResetDate(d);
+      const dow = s.getDay();
+      const isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
+      const cut = (dow === 5 || dow === 6 || isEve) ? 18 : 21;
+      const autoRanked = hour < RESET_HOUR || hour >= cut;
+      return {
+        cut,
+        autoRanked,
+        label: autoRanked ? (hour < RESET_HOUR ? `퇴근전 연장 (09:00 리셋)` : "퇴근전 구간") : `대기 구간 (${cut}시 전환)`
+      };
     }
 
     function defaultState() {
@@ -527,14 +637,14 @@
       const nk = todayKey();
       if (state.dateKey !== nk) {
         state.dateKey = nk; state.startedAt = null; state.endedAt = null;
-        state.funModeUnlocked = false; state.funModeActive = false;
+        state.funModeUnlocked = false; state.funModeActive = false; state.snapshots = {};
         MEMBERS.forEach(m => {
           const mem = state.members[m];
           if (!mem) return;
           mem.etaTime = ""; mem.startedToday = false; mem.leftDone = false;
           mem.warmupWins = 0; mem.warmupLosses = 0; mem.rankedWins = 0;
           mem.streak = 0; mem.lossStreak = 0; mem.challenge = "none";
-          mem.titleStage = 0; mem.funStreak = 0; mem.todayLosses = 0;
+          mem.titleStage = 0; mem.funStreak = 0; mem.todayLosses = 0; mem.weekendSkipUsedDate = "";
         });
       }
       const now = Date.now();
@@ -686,12 +796,14 @@
       if (!(await askYesNo("금일 증바람 시작", `${name}님 금일 증바람을 시작하시겠습니까?`))) return;
       const mem = state.members[name]; mem.startedToday = true; mem.attendance = "available";
       if (!state.startedAt) state.startedAt = Date.now();
+      playSound("cheer");
       saveState(`${name} 당일 시작`, false, "ATT"); toast(`${name} 시작됨`);
     }
     async function grantGoodTitleInteractive(name, mem, title, interactive = true) {
       const hadBad = !!mem.forcedBadTitle, prevBad = mem.forcedBadTitle;
       mem.ownedGoodTitles = mem.ownedGoodTitles || {};
       mem.ownedGoodTitles[title] = Date.now() + goodTitleTtlMs(title);
+      playSound("cheer");
       if (interactive && hadBad) {
         const firstYes = await askYesNo("칭호 교체 확인", `현재 나쁜 칭호(${badTitleMeta(prevBad)?.label || prevBad})를 달고 있습니다.\n[${title}] 칭호로 교체하시겠습니까?`, "예 (교체)", "아니요");
         if (!firstYes) {
@@ -710,8 +822,8 @@
       else if (mem.lossStreak >= 4) { mem.forcedBadTitle = "병신"; mem.forcedBadUntil = Date.now() + badTitleTtlMs("병신"); saveState(`${name} 4연패 → 저는 병신 입니다.(3일)${deletedGood ? " · 기존 좋은 칭호 삭제" : ""}`, true, "TITLE"); }
     }
     async function applySingleResultInteractive(name, isWin, interactive = true) {
-      const mem = state.members[name], now = new Date(), sh = getStartHourForMember(name, now);
-      const isRanked = now.getHours() >= sh, isWeekend = isWeekendOrHolidayEve(name, now), target = isWeekend ? 2 : 1;
+      const mem = state.members[name], now = new Date();
+      const isRanked = isRankedTime(name, now), isWeekend = isWeekendOrHolidayEve(name, now), target = isWeekend ? 2 : 1;
       mem.recentForm = [...(mem.recentForm || []), isWin ? "W" : "L"].slice(-5);
       if (!state.startedAt && isRanked) state.startedAt = Date.now();
       if (state.funModeActive) {
@@ -737,6 +849,7 @@
         }
         if (mem.challenge === "skip") {
           mem.skipSuccess++;
+          playSound("cheer");
           if (interactive && await askYesNo("2연승 달성", "스킵권 1개를 챙기고(0승 초기화) 진행할까요? 아니면 3연승 칭호권 도전을 하시겠습니까?", "칭호권 도전", "스킵권 챙기기")) { mem.challenge = "title"; mem.titleStage = 1; return; }
           mem.skips = Math.min(2, mem.skips + 1); mem.rankedWins = 0; mem.leftDone = false; mem.challenge = "none";
           if (interactive) await showAlert("스킵권 획득", `스킵권(${mem.skips}/2)을 챙겼습니다. 승수가 0으로 초기화되었습니다.`); return;
@@ -767,8 +880,13 @@
       if (!canEditMember(name)) return await showAlert("권한 없음", "본인 승·패만 기록할 수 있습니다.");
       if (!(await askYesNo(isWin ? "승리 확인" : "패배 확인", `${name}님 ${isWin ? "승리" : "패배"}가 맞습니까?`))) return;
       busyAction = true; render();
-      try { captureSnapshot(name); await applySingleResultInteractive(name, isWin, true); saveState(`${name} ${isWin ? "승리" : "패배"} 기록 (되돌리기 가능)`, false, isWin ? "WIN" : "LOSS"); toast(`${name} ${isWin ? "승리" : "패배"} 반영됨`); }
-      finally { busyAction = false; render(); }
+      try {
+        captureSnapshot(name);
+        playSound(isWin ? "win" : "lose");
+        await applySingleResultInteractive(name, isWin, true);
+        saveState(`${name} ${isWin ? "승리" : "패배"} 기록 (되돌리기 가능)`, false, isWin ? "WIN" : "LOSS");
+        toast(`${name} ${isWin ? "승리" : "패배"} 반영됨`);
+      } finally { busyAction = false; render(); }
     }
     async function undoMemberRecord(name) {
       if (!canEditMember(name)) return await showAlert("권한 없음", "본인 기록만 되돌릴 수 있습니다.");
@@ -779,11 +897,14 @@
       if (!canEditMember(name)) return await showAlert("권한 없음", "본인만 처리할 수 있습니다.");
       if (!(await askYesNo("중도 퇴근", "중도 퇴근 시 3일 강제 칭호(저는 벌레 패배자 입니다.)가 부여됩니다. 진행할까요?"))) return;
       const mem = state.members[name]; mem.leftDone = true; mem.wormCount++; mem.forcedBadTitle = "벌레"; mem.forcedBadUntil = Date.now() + badTitleTtlMs("벌레");
+      playSound("lose");
       saveState(`${name} 중도 퇴근 → 저는 벌레 패배자 입니다.`, true, "TITLE");
     }
     async function equipTitle(name, title) {
       if (!canEditMember(name)) return await showAlert("권한 없음", "본인 칭호만 변경할 수 있습니다.");
-      const mem = state.members[name]; mem.equippedGoodTitle = mem.equippedGoodTitle === title ? null : title; saveState(`${name} 칭호함 착용 변경`, true, "TITLE");
+      const mem = state.members[name]; mem.equippedGoodTitle = mem.equippedGoodTitle === title ? null : title;
+      playSound("cheer");
+      saveState(`${name} 칭호함 착용 변경`, true, "TITLE");
     }
     function getActiveParticipants() { return MEMBERS.filter(m => state.members[m]?.attendance === "available" && !state.members[m]?.leftDone); }
     function enterFunMode() { if (!state.funModeUnlocked) return; state.funModeActive = !state.funModeActive; saveState(state.funModeActive ? "즐겜 모드 진입" : "즐겜 모드 종료", false, "SYS"); }
@@ -819,6 +940,7 @@
 
     function render() {
       checkDailyRollover();
+      updateAudioButtons();
       const authed = !!currentAuthedMember;
       document.getElementById("gateScreen").style.display = authed ? "none" : "flex";
       document.getElementById("appShell").style.display = authed ? "block" : "none";
@@ -827,7 +949,7 @@
       const phase = getPhaseInfo(), avail = MEMBERS.filter(m => state.members[m]?.attendance === "available"), active = getActiveParticipants();
       const etas = MEMBERS.filter(m => state.members[m]?.etaTime).map(m => `${m} ${state.members[m].etaTime}`);
 
-      document.getElementById("modeSubtitle").textContent = `${state.dateKey} · ${phase.label} · 인증: ${currentAuthedMember}${isAdmin() ? " (관리자)" : ""}`;
+      document.getElementById("modeSubtitle").textContent = `세션 ${state.dateKey} (09:00 리셋) · ${phase.label} · 인증: ${currentAuthedMember}${isAdmin() ? " (관리자)" : ""}`;
       document.getElementById("logoutBtn").style.display = "inline-flex";
       document.getElementById("squadBanner").textContent = `스쿼드 브리핑: 출석 ${avail.length}/4명 · 진행 ${active.length}명${etas.length ? " · 합류예정: " + etas.join(", ") : ""}`;
       document.getElementById("matrixBanner").textContent = "매트릭스: " + MEMBERS.map(m => {
@@ -846,7 +968,7 @@
 
       document.getElementById("attendanceGrid").innerHTML = MEMBERS.map(n => {
         const mem = state.members[n], lb = mem.attendance === "available" ? "가능" : (mem.attendance === "maybe" ? "미정" : "불가"), sh = getStartHourForMember(n), locked = !canEditMember(n) ? "disabled" : "";
-        return `<div class="member-card ${currentAuthedMember === n ? "authed" : ""}"><div class="member-head"><div class="profile-box">${renderAvatar(n, mem)}${renderMergedName(n, mem)}</div><span class="badge">${lb}${mem.etaTime ? " · " + mem.etaTime : ""}</span></div><div class="sub">${isWeekendOrHolidayEve(n) ? "주말 2연승룰" : "평일 1승룰"} (${sh}:00) · 스킵 ${mem.skips}/2</div><div class="row"><button class="btn sm ok" onclick="setAttendance('${n}','available')" ${locked}>가능</button><button class="btn sm warn" onclick="setAttendance('${n}','maybe')" ${locked}>미정</button><button class="btn sm danger" onclick="setAttendance('${n}','absent')" ${locked}>불가</button><button class="btn sm primary" onclick="startToday('${n}')" ${locked}>당일 시작</button></div></div>`;
+        return `<div class="member-card ${currentAuthedMember === n ? "authed" : ""}"><div class="member-head"><div class="profile-box">${renderAvatar(n, mem)}${renderMergedName(n, mem)}</div><span class="badge">${lb}${mem.etaTime ? " · " + mem.etaTime : ""}</span></div><div class="sub">${isWeekendOrHolidayEve(n) ? "주말 2연승룰" : "평일 1승룰"} (${sh}:00~08:59) · 스킵 ${mem.skips}/2</div><div class="row"><button class="btn sm ok" onclick="setAttendance('${n}','available')" ${locked}>가능</button><button class="btn sm warn" onclick="setAttendance('${n}','maybe')" ${locked}>미정</button><button class="btn sm danger" onclick="setAttendance('${n}','absent')" ${locked}>불가</button><button class="btn sm primary" onclick="startToday('${n}')" ${locked}>당일 시작</button></div></div>`;
       }).join("");
 
       const m = state.members[currentAuthedMember];
@@ -905,6 +1027,13 @@
       chartInstance = new Chart(ctx, { type: "bar", data: { labels: MEMBERS, datasets: [{ label: "승", data: MEMBERS.map(m => state.members[m].seasonWins), backgroundColor: "#5ec2a0" }, { label: "패", data: MEMBERS.map(m => state.members[m].seasonLosses), backgroundColor: "#b55252" }] }, options: { responsive: true, scales: { y: { beginAtZero: true } } } });
     }
     setInterval(() => {
+      if (currentAuthedMember) {
+        const prevKey = state.dateKey;
+        checkDailyRollover();
+        if (state.dateKey !== prevKey) {
+          saveState(`오전 9시 경과 → 세션 초기화 (${state.dateKey})`, false, "SYS");
+        }
+      }
       if (!state.startedAt || !currentAuthedMember) return;
       const sec = Math.max(0, Math.floor(((state.endedAt || Date.now()) - state.startedAt) / 1000));
       document.getElementById("workTimer").textContent = `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
@@ -913,6 +1042,8 @@
     if (localSaved) { try { state = Object.assign(defaultState(), JSON.parse(localSaved)); } catch {} }
     draftAvatars = { ...DEFAULT_AVATARS, ...(state.avatars || {}) };
     applyOneTimeSkipSeedIfNeeded();
+    initSounds();
+    document.addEventListener("pointerdown", () => { if (!currentAuthedMember) syncGateBgm(); }, { once: false });
     initGateSelect();
     initFirebase();
     render();
