@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>증바람 퇴근 매니저</title>
+<link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#14171a" />
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #14171a;
+      --panel: #1d2126;
+      --panel-2: #242930;
+      --border: #2e343b;
+      --text: #e6eaee;
+      --muted: #98a2ad;
+      --ok: #3f8f6b;
+      --danger: #b55252;
+      --warn: #b88a44;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 16px 14px 64px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 16px; margin-bottom: 10px;
+    }
+    .title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 999px; font-size: 11px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    }
+    .pill.live { border-color: rgba(63,143,107,.55); color: #8fd1b2; background: rgba(63,143,107,.14); }
+    .pill.warn { border-color: rgba(184,138,68,.55); color: #e2c28b; }
+
+    .btn {
+      cursor: pointer; border: 1px solid var(--border); background: var(--panel-2);
+      color: var(--text); padding: 8px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
+      transition: background .12s ease, border-color .12s ease;
+    }
+    .btn:hover:not(:disabled) { background: #2d333c; border-color: #464f5a; }
+    .btn:disabled { opacity: .35; cursor: not-allowed; }
+    .btn.primary { background: #2d3c4d; border-color: #4b627d; color: #f1f5f9; }
+    .btn.ok { background: #253b32; border-color: #3f8f6b; color: #cbe8da; }
+    .btn.danger { background: #3d2426; border-color: #b55252; color: #f0c7c7; }
+    .btn.warn { background: #3b3122; border-color: #b88a44; color: #ebd7b2; }
+    .btn.sm { padding: 6px 10px; font-size: 11px; }
+
+    .gate-screen {
+      min-height: 78vh; display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .gate-card {
+      width: 100%; max-width: 390px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .gate-err {
+      display: none; color: #e6b3b3; background: rgba(181,82,82,.18);
+      border: 1px solid rgba(181,82,82,.5); border-radius: 8px; padding: 8px 10px;
+      font-size: 12px; font-weight: 700;
+    }
+    .gate-err.show { display: block; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tab {
+      padding: 8px 13px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .tab.active { background: #2d353e; color: #fff; border-color: #5b6572; }
+    .page { display: none; }
+    .page.active { display: block; }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; margin-bottom: 10px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 700; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+
+    .member-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .member-card.authed { border-color: #7c8b9c; }
+    .member-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .profile-box { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 999px; object-fit: cover; object-position: center;
+      border: 1.5px solid var(--border); background: var(--panel-2); flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: var(--muted);
+    }
+    .avatar.ring-pro { border-color: #f3c64f; }
+    .avatar.ring-goat-plus { border-color: #b58cff; }
+    .avatar.ring-goat { border-color: #5ec2a0; }
+    .avatar.ring-bad { border-color: #6b5e54; filter: grayscale(0.65); }
+    .identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .member-name { font-size: 15px; font-weight: 800; line-height: 1.2; }
+
+    .merged-title {
+      display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.25;
+      padding: 2px 7px; border-radius: 6px; border: 1px solid transparent; word-break: keep-all;
+    }
+    .merged-title.sm { font-size: 11px; padding: 1px 6px; }
+    .merged-title.pro { color: #f3c64f; background: rgba(243,198,79,.1); border-color: rgba(243,198,79,.35); }
+    .merged-title.goat-plus { color: #b58cff; background: rgba(181,140,255,.1); border-color: rgba(181,140,255,.35); }
+    .merged-title.goat { color: #5ec2a0; background: rgba(94,194,160,.1); border-color: rgba(94,194,160,.35); }
+    .merged-title.worm { color: #8c916d; background: rgba(124,130,88,.14); border-color: rgba(124,130,88,.35); }
+    .merged-title.arm { color: #9c867c; background: rgba(138,109,98,.15); border-color: rgba(138,109,98,.35); }
+    .merged-title.idiot { color: #946666; background: rgba(125,75,75,.16); border-color: rgba(125,75,75,.38); }
+
+    .progress-track { height: 5px; border-radius: 999px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--border); }
+    .progress-fill { height: 100%; background: var(--ok); transition: width .2s ease; }
+
+    .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+    .badge.warn { color: #e2c28b; border-color: rgba(184,138,68,.5); }
+
+    .dex-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+    .dex-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .rule-note { background: rgba(184,138,68,.1); border: 1px solid rgba(184,138,68,.35); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #dfd2b8; margin-bottom: 10px; }
+    .squad-banner { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 12px; color: var(--text); margin-bottom: 10px; }
+    .action-dock { border: 1px solid var(--border); background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 700; }
+    .log-box { max-height: 260px; overflow: auto; font-size: 12px; }
+    .log-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(46,52,59,.55); }
+    .log-main { display: flex; gap: 8px; align-items: center; min-width: 0; flex: 1; }
+    .log-tag { font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+    .log-tag.title { color: #e2c28b; border-color: rgba(184,138,68,.5); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    textarea, input, select { background: #14171a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; width: 100%; }
+    textarea { min-height: 96px; font-family: ui-monospace, monospace; }
+    .avatar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .avatar-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .avatar-preview-row { display: flex; align-items: center; gap: 10px; }
+
+    .toast {
+      position: fixed; right: 14px; bottom: 14px; background: var(--panel-2); color: var(--text);
+      border: 1px solid #6b7685; padding: 9px 13px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      opacity: 0; transform: translateY(6px); transition: .18s ease; z-index: 10002; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 10000; align-items: center; justify-content: center; padding: 14px; }
+    .modal-bg.show { display: flex; }
+    .modal { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .modal-title { font-size: 15px; font-weight: 800; }
+    .modal-desc { font-size: 12px; color: var(--muted); white-space: pre-line; }
+    .modal-err { display: none; color: #e6b3b3; background: rgba(181,82,82,.18); border: 1px solid rgba(181,82,82,.5); border-radius: 8px; padding: 7px 9px; font-size: 11px; font-weight: 700; }
+    .modal-err.show { display: block; }
+  </style>
+</head>
+<body>
+  <section class="gate-screen" id="gateScreen">
+    <div class="gate-card">
+      <div>
+        <div class="title">증바람 퇴근 매니저</div>
+        <div class="sub" id="gateStatus">DB 연결 확인 중...</div>
+      </div>
+      <div>
+        <div class="sub" style="margin-bottom:4px;">멤버 선택</div>
+        <select id="gateMember"></select>
+      </div>
+      <div>
+        <div class="sub" style="margin-bottom:4px;">4자리 PIN</div>
+        <input id="gatePin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 입력" onkeydown="if(event.key==='Enter') submitGateLogin()" />
+      </div>
+      <div class="gate-err" id="gateErr"></div>
+      <button class="btn primary" onclick="submitGateLogin()">입장하기</button>
+    </div>
+  </section>
+
+  <div class="wrap" id="appShell" style="display:none;">
+    <div class="topbar">
+      <div>
+        <div class="title">증바람 퇴근 매니저</div>
+        <div class="sub" id="modeSubtitle">연결 확인 중...</div>
+      </div>
+      <div class="row">
+        <span class="pill" id="syncPill">DB 확인 중</span>
+        <button class="btn sm" id="logoutBtn" onclick="logoutPin()">해제</button>
+        <button class="btn sm" onclick="copySummary()">요약 복사</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-page="attendance" onclick="switchPage('attendance')">1. 출석 · 대기</button>
+      <button class="tab" data-page="active" onclick="switchPage('active')">2. 퇴근전 보드</button>
+      <button class="tab" data-page="season" onclick="switchPage('season')">3. 시즌 통계</button>
+      <button class="tab" data-page="hall" onclick="switchPage('hall')">4. 명예의 전당 · 칭호함</button>
+      <button class="tab" data-page="settings" onclick="switchPage('settings')">5. 로그 · 관리자 설정</button>
+    </div>
+
+    <section class="page active" id="page-attendance">
+      <div class="squad-banner" id="squadBanner">스쿼드 현황 확인 중...</div>
+      <div class="grid-3">
+        <div class="card"><h3>오늘 구간</h3><div id="attPhase" style="font-weight:800;font-size:14px;">-</div></div>
+        <div class="card"><h3>출석 가능 인원</h3><div id="attCount" style="font-weight:800;font-size:14px;">-</div></div>
+        <div class="card"><h3>게임 시작</h3><button class="btn primary" style="width:100%;" onclick="switchPage('active')">퇴근전 보드로 이동</button></div>
+      </div>
+      <div class="grid-2" id="attendanceGrid"></div>
+      <div class="card">
+        <h3>칭호 도감 · 합체 규칙</h3>
+        <div class="rule-note">
+          퇴근·스킵권 판정은 평일 21시 / 주말·연휴 18시 이후 기준이며, 칭호 연승·연패는 시작 후 연속 기준으로 기록 시점 1회 처리됩니다.
+          4·6연패 보유 중 좋은 칭호 획득 시 <strong>교체 확인 → 거절 시 2차 확인</strong>, 좋은 칭호 장착 중 4·6연패 시 <strong>기존 좋은 칭호 즉시 삭제</strong>됩니다.
+        </div>
+        <div class="dex-grid">
+          <div class="dex-item"><span class="merged-title sm pro">홍길동 ⚡ 증바람프로</span><div class="sub">7연승 칭호전 성공 · 15일 유지</div></div>
+          <div class="dex-item"><span class="merged-title sm goat-plus">홍길동 ⚜️ 십호로롤로롤고트</span><div class="sub">5연승 칭호전 성공 · 3일 유지</div></div>
+          <div class="dex-item"><span class="merged-title sm goat">홍길동 🥇 고트</span><div class="sub">3연승 칭호전 성공 · 3일 유지</div></div>
+          <div class="dex-item"><span class="merged-title sm worm">홍길동 🪳 저는 벌레 패배자 입니다.</span><div class="sub">스킵권 미사용 중도 퇴근 · 3일 강제</div></div>
+          <div class="dex-item"><span class="merged-title sm arm">홍길동 🪫 저는 병신 입니다.</span><div class="sub">4연패 자동 부여 · 3일 유지</div></div>
+          <div class="dex-item"><span class="merged-title sm idiot">홍길동 🪦 저는 개호로병신 입니다</span><div class="sub">6연패 자동 부여 · 15일 유지</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-active">
+      <div class="squad-banner" id="matrixBanner">매트릭스 확인 중...</div>
+      <div class="grid-3">
+        <div class="card"><h3>퇴근 현황</h3><div id="leaveBrief" style="font-weight:800;font-size:14px;">-</div></div>
+        <div class="card"><h3>진행 타이머</h3><div id="workTimer" class="mono" style="font-weight:800;font-size:15px;">00:00:00</div></div>
+        <div class="card">
+          <h3>즐겜 모드</h3>
+          <button class="btn sm warn" id="funModeBtn" onclick="enterFunMode()" disabled>즐겜 모드 전환</button>
+        </div>
+      </div>
+      <div class="action-dock" id="actionDock"></div>
+      <div class="grid-2" id="activeGrid"></div>
+      <div class="card">
+        <h3>[퇴근전] 기록표</h3>
+        <table>
+          <thead><tr><th>멤버 / 합체 칭호</th><th>목표</th><th>승</th><th>패</th><th>연승</th><th>연패</th><th>스킵</th><th>상태</th></tr></thead>
+          <tbody id="rankedTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="page" id="page-season">
+      <div class="card"><h3>시즌 승/패</h3><canvas id="seasonChart" height="105"></canvas></div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <h3 style="margin:0;">시즌 요약</h3>
+          <select id="seasonSort" class="btn sm" style="width:auto;" onchange="render()">
+            <option value="wins">승순 정렬</option>
+            <option value="rate">승률순 정렬</option>
+            <option value="streak">최다연승순</option>
+          </select>
+        </div>
+        <table>
+          <thead><tr><th>멤버</th><th>승</th><th>패</th><th>승률</th><th>최다연승</th><th>최다연패</th><th>스킵전</th><th>칭호전</th><th>벌레</th></tr></thead>
+          <tbody id="seasonTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="page" id="page-hall">
+      <div class="card"><h3>전설 · 멸망 기록</h3><div id="hallCards" class="grid-3"></div></div>
+      <div class="card" id="titleLockerCard"></div>
+      <div class="card"><h3>지난 시즌 아카이브</h3><div id="seasonArchive" class="sub">아직 마감된 시즌이 없습니다.</div></div>
+    </section>
+
+    <section class="page" id="page-settings">
+      <div class="card">
+        <h3>매치 히스토리 · 로그 삭제 (구인혁 전용)</h3>
+        <div class="row" style="margin-bottom:8px;justify-content:space-between;">
+          <div class="row">
+            <select id="monthFilter" class="btn sm" style="width:auto;" onchange="renderLogs()"></select>
+            <select id="logTypeFilter" class="btn sm" style="width:auto;" onchange="renderLogs()">
+              <option value="ALL">전체 로그</option>
+              <option value="TITLE">칭호변동만</option>
+            </select>
+          </div>
+          <div class="row">
+            <button class="btn sm danger" id="adminClearFilteredLogsBtn" onclick="clearFilteredLogs()">선택 로그 삭제</button>
+            <button class="btn sm danger" id="adminClearLogsBtn" onclick="clearAllLogs()">로그 전체 삭제</button>
+          </div>
+        </div>
+        <div class="log-box" id="logBox"></div>
+      </div>
+      <div class="card">
+        <h3>멤버 프로필 사진 (구인혁 전용 · PC 파일 자동 축소 저장)</h3>
+        <div class="avatar-grid" id="avatarInputs"></div>
+        <div class="row">
+          <button class="btn sm primary" id="saveAvatarsBtn" onclick="saveAvatarsOnly()">프로필 사진 저장</button>
+          <button class="btn sm" id="clearAvatarsBtn" onclick="clearAllAvatars()">사진 전체 삭제</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>구인혁 관리자 설정</h3>
+        <div class="sub" style="margin-bottom:8px;">PIN 적용·변경·로그 삭제·사진 변경·전체 초기화는 구인혁(7433) 전용입니다.</div>
+        <textarea id="backupArea" placeholder="백업 JSON"></textarea>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn sm primary" id="adminPinBtn" onclick="applyPresetPinsToDb()">지정 PIN 적용</button>
+          <button class="btn sm" id="adminChangePinBtn" onclick="changePinModal()">PIN 개별 변경</button>
+          <button class="btn sm" onclick="exportBackup()">백업 복사</button>
+          <button class="btn sm" onclick="archiveAndResetSeason()">시즌 마감</button>
+          <button class="btn sm danger" onclick="resetTodayOnly()">오늘 초기화</button>
+          <button class="btn sm danger" id="adminFullResetBtn" onclick="fullResetAllData()">전체 초기화</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <div class="modal-title" id="modalTitle">알림</div>
+      <div class="modal-desc" id="modalDesc"></div>
+      <div class="modal-err" id="modalErr"></div>
+      <div id="modalBody"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn sm" id="modalCancelBtn" onclick="closeModal(null)">아니요</button>
+        <button class="btn sm primary" id="modalOkBtn">예</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyC1zg8MQsgld4JxSnjnl5d8YwAfcxEyhSU",
+      authDomain: "kooinhyeok-8405f.firebaseapp.com",
+      databaseURL: "https://kooinhyeok-8405f-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "kooinhyeok-8405f",
+      storageBucket: "kooinhyeok-8405f.firebasestorage.app",
+      messagingSenderId: "7445177308",
+      appId: "1:7445177308:web:88bd5681bab4eba6928719",
+      measurementId: "G-47YS94DWX8"
+    };
+    const ADMIN_MEMBER = "구인혁";
+    const MEMBERS = ["구인혁", "배병준", "박기덕", "박승대"];
+    const PRESET_PINS = { "구인혁": "7433", "배병준": "9204", "박기덕": "4447", "박승대": "3090" };
+    const INITIAL_SKIPS = { "구인혁": 1, "배병준": 1, "박기덕": 1, "박승대": 0 };
+    const SKIP_SEED_VERSION = "v2_init_skips_1110";
+    const DEFAULT_AVATARS = { "구인혁": "", "배병준": "", "박기덕": "", "박승대": "" };
+    const HOLIDAY_EVE_DATES = new Set(["2026-12-24", "2026-12-31", "2027-02-06", "2027-02-07", "2027-02-08", "2027-05-04", "2027-09-13", "2027-09-14"]);
+    const DAY_MS = 86400000;
+
+    let currentAuthedMember = null;
+    let lastAuthedMember = localStorage.getItem("jeungbaram_last_member") || "구인혁";
+    let chartInstance = null;
+    let dbRef = null;
+    let modalResolve = null;
+    let busyAction = false;
+    let draftAvatars = { ...DEFAULT_AVATARS };
+
+    function isAdmin() { return currentAuthedMember === ADMIN_MEMBER; }
+    function canEditMember(target) { return isAdmin() || currentAuthedMember === target; }
+    function goodTitleTtlMs(t) { return t === "증바람프로" ? 15 * DAY_MS : 3 * DAY_MS; }
+    function badTitleTtlMs(t) { return t === "개호로병신" ? 15 * DAY_MS : 3 * DAY_MS; }
+
+    function goodTitleMeta(t) {
+      if (t === "증바람프로") return { cls: "pro", icon: "⚡", label: "증바람프로" };
+      if (t === "십호로롤로롤고트") return { cls: "goat-plus", icon: "⚜️", label: "십호로롤로롤고트" };
+      if (t === "고트") return { cls: "goat", icon: "🥇", label: "고트" };
+      return null;
+    }
+    function badTitleMeta(t) {
+      if (t === "벌레") return { cls: "worm", icon: "🪳", label: "저는 벌레 패배자 입니다." };
+      if (t === "병신") return { cls: "arm", icon: "🪫", label: "저는 병신 입니다." };
+      if (t === "개호로병신") return { cls: "idiot", icon: "🪦", label: "저는 개호로병신 입니다" };
+      return null;
+    }
+    function getDisplayTitle(mem) {
+      if (mem.forcedBadTitle) {
+        const b = badTitleMeta(mem.forcedBadTitle);
+        if (b) return { ...b, isBad: true, until: mem.forcedBadUntil };
+      }
+      if (mem.equippedGoodTitle) {
+        const g = goodTitleMeta(mem.equippedGoodTitle);
+        if (g) return { ...g, isBad: false, until: mem.ownedGoodTitles?.[mem.equippedGoodTitle] || 0 };
+      }
+      return null;
+    }
+    function renderMergedName(name, mem, small = false) {
+      const t = getDisplayTitle(mem);
+      const chip = t
+        ? `<span class="merged-title ${t.cls} ${small ? "sm" : ""}">${name} ${t.icon} ${t.label}</span>`
+        : `<span class="member-name" style="${small ? "font-size:12px;" : ""}">${name}</span>`;
+      return `<div class="identity">${chip}</div>`;
+    }
+    function renderAvatar(name, mem) {
+      const url = (state.avatars && state.avatars[name]) || "";
+      const t = getDisplayTitle(mem);
+      const ring = t ? (t.isBad ? "ring-bad" : `ring-${t.cls}`) : "";
+      if (url) return `<img class="avatar ${ring}" src="${url}" alt="${name}" onerror="this.style.display='none'" />`;
+      return `<div class="avatar ${ring}">${name.slice(0, 1)}</div>`;
+    }
+    function formatRemaining(ts) {
+      const diff = Math.max(0, (ts || 0) - Date.now());
+      const h = Math.floor(diff / 3600000), d = Math.floor(h / 24), r = h % 24;
+      return d > 0 ? `D-${d} (${r}h)` : `${r}시간`;
+    }
+    function setModalError(msg) {
+      const el = document.getElementById("modalErr");
+      if (!msg) { el.textContent = ""; el.classList.remove("show"); return; }
+      el.textContent = msg; el.classList.add("show");
+    }
+    function openModal({ title, desc = "", html = "", okText = "예", cancelText = "아니요", hideCancel = false, onOk = null }) {
+      return new Promise(resolve => {
+        modalResolve = resolve;
+        document.getElementById("modalTitle").textContent = title;
+        document.getElementById("modalDesc").textContent = desc;
+        setModalError("");
+        document.getElementById("modalBody").innerHTML = html;
+        const c = document.getElementById("modalCancelBtn");
+        c.style.display = hideCancel ? "none" : "inline-flex"; c.textContent = cancelText;
+        const o = document.getElementById("modalOkBtn");
+        o.textContent = okText;
+        o.onclick = () => { setModalError(""); const v = onOk ? onOk() : true; if (v === false) return; closeModal(v); };
+        document.getElementById("modalBg").classList.add("show");
+        const fi = document.querySelector("#modalBody input, #modalBody select");
+        if (fi) setTimeout(() => fi.focus(), 40);
+      });
+    }
+    function closeModal(v) {
+      setModalError("");
+      document.getElementById("modalCancelBtn").style.display = "inline-flex";
+      document.getElementById("modalBg").classList.remove("show");
+      if (modalResolve) { const r = modalResolve; modalResolve = null; r(v); }
+    }
+    async function showAlert(t, m) { await openModal({ title: t, desc: m, okText: "확인", hideCancel: true }); }
+    async function askYesNo(t, d, okText = "예", cancelText = "아니요") { return !!(await openModal({ title: t, desc: d, okText, cancelText })); }
+
+    function initGateSelect() {
+      const sel = document.getElementById("gateMember");
+      sel.innerHTML = MEMBERS.map(m => `<option value="${m}" ${m === lastAuthedMember ? "selected" : ""}>${m}</option>`).join("");
+    }
+    function setGateError(msg) {
+      const el = document.getElementById("gateErr");
+      if (!msg) { el.textContent = ""; el.classList.remove("show"); return; }
+      el.textContent = msg; el.classList.add("show");
+    }
+    function submitGateLogin() {
+      const member = document.getElementById("gateMember").value;
+      const pin = (document.getElementById("gatePin").value || "").trim();
+      const exp = String(state.members[member]?.pin || PRESET_PINS[member]);
+      if (pin !== exp) { setGateError("PIN 번호가 일치하지 않습니다."); return; }
+      setGateError("");
+      currentAuthedMember = member;
+      lastAuthedMember = member;
+      localStorage.setItem("jeungbaram_last_member", member);
+      document.getElementById("gatePin").value = "";
+      toast(`${member} 입장 완료`);
+      render();
+    }
+    function logoutPin() {
+      currentAuthedMember = null;
+      document.getElementById("gatePin").value = "";
+      setGateError("");
+      toast("잠금 상태로 돌아갔습니다.");
+      render();
+    }
+
+    function todayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+    function isWeekendOrHolidayEve(member, d = new Date()) {
+      const dow = d.getDay(), isEve = HOLIDAY_EVE_DATES.has(todayKey(d));
+      if (member === "박기덕" && dow === 5 && !isEve) return false;
+      return dow === 5 || dow === 6 || isEve;
+    }
+    function getStartHourForMember(member, d = new Date()) { return isWeekendOrHolidayEve(member, d) ? 18 : 21; }
+    function getPhaseInfo(d = new Date()) {
+      const dow = d.getDay(), hour = d.getHours(), isEve = HOLIDAY_EVE_DATES.has(todayKey(d)), cut = (dow === 5 || dow === 6 || isEve) ? 18 : 21;
+      return { cut, autoRanked: hour >= cut, label: hour >= cut ? "퇴근전 구간" : `대기 구간 (${cut}시 전환)` };
+    }
+
+    function defaultState() {
+      const members = {};
+      MEMBERS.forEach(n => {
+        members[n] = {
+          pin: PRESET_PINS[n], attendance: "available", etaTime: "", startedToday: false, leftDone: false,
+          warmupWins: 0, warmupLosses: 0, rankedWins: 0, streak: 0, lossStreak: 0, maxLossStreak: 0,
+          skips: INITIAL_SKIPS[n] ?? 0, weekendSkipUsedDate: "", challenge: "none", titleStage: 0,
+          forcedBadTitle: null, forcedBadUntil: 0, ownedGoodTitles: {}, equippedGoodTitle: null,
+          funStreak: 0, seasonWins: 0, seasonLosses: 0, skipSuccess: 0, skipFail: 0, titleSuccess: 0,
+          wormCount: 0, longestLossDay: 0, maxStreak: 0, todayLosses: 0, recentForm: []
+        };
+      });
+      return {
+        seedVersion: SKIP_SEED_VERSION,
+        dateKey: todayKey(), startedAt: null, endedAt: null, funModeUnlocked: false, funModeActive: false,
+        avatars: { ...DEFAULT_AVATARS }, members, logs: [], archives: [], snapshots: {}
+      };
+    }
+
+    let state = defaultState();
+    function toast(msg) { const el = document.getElementById("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(window.__tt); window.__tt = setTimeout(() => el.classList.remove("show"), 2400); }
+    function saveState(reason = "", isTitleLog = false, tag = "MATCH") {
+      state.logs = state.logs || [];
+      if (reason) {
+        state.logs.unshift({ id: Date.now() + "-" + Math.random().toString(36).slice(2, 6), month: todayKey().slice(0, 7), time: new Date().toLocaleTimeString("ko-KR", { hour12: false }), text: reason, isTitle: isTitleLog, tag });
+        state.logs = state.logs.slice(0, 300);
+      }
+      localStorage.setItem("jeungbaram_state_v1", JSON.stringify(state));
+      if (dbRef) dbRef.set(state).catch(() => {});
+      render();
+    }
+    function captureSnapshot(member) { state.snapshots = state.snapshots || {}; state.snapshots[member] = JSON.parse(JSON.stringify(state.members[member])); }
+
+    function applyOneTimeSkipSeedIfNeeded() {
+      if (state.seedVersion === SKIP_SEED_VERSION) return false;
+      MEMBERS.forEach(m => { if (state.members[m]) state.members[m].skips = INITIAL_SKIPS[m] ?? 0; });
+      state.seedVersion = SKIP_SEED_VERSION;
+      return true;
+    }
+
+    function checkDailyRollover() {
+      const nk = todayKey();
+      if (state.dateKey !== nk) {
+        state.dateKey = nk; state.startedAt = null; state.endedAt = null;
+        state.funModeUnlocked = false; state.funModeActive = false;
+        MEMBERS.forEach(m => {
+          const mem = state.members[m];
+          if (!mem) return;
+          mem.etaTime = ""; mem.startedToday = false; mem.leftDone = false;
+          mem.warmupWins = 0; mem.warmupLosses = 0; mem.rankedWins = 0;
+          mem.streak = 0; mem.lossStreak = 0; mem.challenge = "none";
+          mem.titleStage = 0; mem.funStreak = 0; mem.todayLosses = 0;
+        });
+      }
+      const now = Date.now();
+      MEMBERS.forEach(m => {
+        const mem = state.members[m];
+        if (!mem) return;
+        if (mem.forcedBadTitle && mem.forcedBadUntil && now > mem.forcedBadUntil) { mem.forcedBadTitle = null; mem.forcedBadUntil = 0; }
+        if (mem.ownedGoodTitles) Object.keys(mem.ownedGoodTitles).forEach(t => { if (now > mem.ownedGoodTitles[t]) delete mem.ownedGoodTitles[t]; });
+        if (mem.equippedGoodTitle && (!mem.ownedGoodTitles || !mem.ownedGoodTitles[mem.equippedGoodTitle])) mem.equippedGoodTitle = null;
+      });
+      if (!state.startedAt && getPhaseInfo().autoRanked && MEMBERS.some(m => state.members[m]?.startedToday || state.members[m]?.attendance === "available")) {
+        state.startedAt = Date.now();
+      }
+    }
+
+    function initFirebase() {
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        dbRef = firebase.database().ref("jeungbaram/room_main");
+        const p = document.getElementById("syncPill"); p.textContent = "DB 연결됨"; p.className = "pill live";
+        document.getElementById("gateStatus").textContent = "DB 연결됨 · 이름과 4자리 PIN을 입력하세요.";
+        dbRef.on("value", snap => {
+          const r = snap.val();
+          if (r && r.members) {
+            state = Object.assign(defaultState(), r);
+            state.logs = Array.isArray(r.logs) ? r.logs : [];
+            state.avatars = Object.assign({ ...DEFAULT_AVATARS }, r.avatars || {});
+            draftAvatars = { ...state.avatars };
+            MEMBERS.forEach(m => {
+              state.members[m] = Object.assign(defaultState().members[m], state.members[m] || {});
+              if (!Array.isArray(state.members[m].recentForm)) state.members[m].recentForm = [];
+            });
+            const seeded = applyOneTimeSkipSeedIfNeeded();
+            checkDailyRollover();
+            if (seeded) dbRef.set(state).catch(() => {});
+            render();
+          } else dbRef.set(state);
+        });
+      } catch {
+        const p = document.getElementById("syncPill"); p.textContent = "로컬 모드"; p.className = "pill warn";
+        document.getElementById("gateStatus").textContent = "로컬 모드 · PIN 입력 후 입장하세요.";
+      }
+    }
+
+    function compressImageFileToDataUrl(file, size = 128) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext("2d");
+            const minSide = Math.min(img.width, img.height);
+            ctx.drawImage(img, (img.width - minSide) / 2, (img.height - minSide) / 2, minSide, minSide, 0, 0, size, size);
+            let quality = 0.72, out = canvas.toDataURL("image/jpeg", quality);
+            while (out.length > 95000 && quality > 0.35) { quality -= 0.1; out = canvas.toDataURL("image/jpeg", quality); }
+            resolve(out);
+          };
+          img.onerror = reject; img.src = reader.result;
+        };
+        reader.onerror = reject; reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleAvatarFileChange(member, inputEl) {
+      if (!isAdmin()) { inputEl.value = ""; return await showAlert("권한 없음", "구인혁(7433) 관리자만 사진을 바꿀 수 있습니다."); }
+      const file = inputEl.files?.[0]; if (!file) return;
+      try { draftAvatars[member] = await compressImageFileToDataUrl(file, 128); renderAvatarSettings(); toast(`${member} 사진 준비됨 (저장 클릭)`); }
+      catch { toast("이미지 변환 실패"); }
+    }
+    async function saveAvatarsOnly() {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      state.avatars = { ...DEFAULT_AVATARS, ...draftAvatars };
+      localStorage.setItem("jeungbaram_state_v1", JSON.stringify(state));
+      if (dbRef) await dbRef.child("avatars").set(state.avatars).catch(() => {});
+      saveState("구인혁 관리자가 프로필 사진 저장", false, "SYS"); toast("프로필 사진 저장 완료");
+    }
+    async function clearAllAvatars() {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      if (!(await askYesNo("사진 삭제", "등록된 프로필 사진을 모두 지울까요?"))) return;
+      draftAvatars = { ...DEFAULT_AVATARS }; state.avatars = { ...DEFAULT_AVATARS };
+      localStorage.setItem("jeungbaram_state_v1", JSON.stringify(state));
+      if (dbRef) await dbRef.child("avatars").set(state.avatars).catch(() => {});
+      saveState("구인혁 관리자가 프로필 사진 삭제", false, "SYS"); toast("사진 전체 삭제 완료");
+    }
+
+    function switchPage(id) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.page === id));
+      document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + id));
+      if (id === "season") renderChart();
+    }
+    async function changePinModal() {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      const res = await openModal({ title: "PIN 개별 변경", desc: "새 4자리 PIN을 입력하세요.", html: `<select id="cSel" style="margin-bottom:8px;">${MEMBERS.map(m => `<option value="${m}">${m}</option>`).join("")}</select><input id="cNew" type="password" inputmode="numeric" maxlength="4" placeholder="새 4자리 PIN" />`, onOk: () => { const member = document.getElementById("cSel").value, newPin = (document.getElementById("cNew").value || "").trim(); if (!/^\d{4}$/.test(newPin)) { setModalError("숫자 4자리를 입력하세요."); return false; } return { member, newPin }; } });
+      if (!res) return; state.members[res.member].pin = res.newPin; saveState(`구인혁 관리자가 ${res.member} PIN 변경`, false, "SYS"); toast("PIN 변경 완료");
+    }
+    async function applyPresetPinsToDb() { if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다."); if (!(await askYesNo("지정 PIN 적용", "초기 지정 PIN으로 되돌릴까요?"))) return; MEMBERS.forEach(m => { state.members[m].pin = PRESET_PINS[m]; }); saveState("지정 PIN 일괄 적용", false, "SYS"); toast("지정 PIN 적용 완료"); }
+
+    async function deleteSingleLog(logId) {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      if (!(await askYesNo("로그 삭제", "해당 로그 기록을 삭제할까요?"))) return;
+      state.logs = (state.logs || []).filter(l => l.id !== logId);
+      localStorage.setItem("jeungbaram_state_v1", JSON.stringify(state));
+      if (dbRef) dbRef.set(state).catch(() => {});
+      render(); toast("로그가 삭제되었습니다.");
+    }
+    async function clearFilteredLogs() {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      const m = document.getElementById("monthFilter").value, tf = document.getElementById("logTypeFilter").value;
+      if (!(await askYesNo("선택 로그 삭제", "현재 필터 조건에 해당하는 로그를 삭제할까요?"))) return;
+      state.logs = (state.logs || []).filter(l => !((m === "ALL" || l.month === m) && (tf === "ALL" || l.isTitle)));
+      localStorage.setItem("jeungbaram_state_v1", JSON.stringify(state));
+      if (dbRef) dbRef.set(state).catch(() => {});
+      render(); toast("선택 로그 삭제 완료");
+    }
+    async function clearAllLogs() {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      if (!(await askYesNo("로그 전체 삭제", "모든 로그 기록을 완전히 삭제할까요?"))) return;
+      state.logs = []; localStorage.setItem("jeungbaram_state_v1", JSON.stringify(state));
+      if (dbRef) dbRef.set(state).catch(() => {});
+      render(); toast("로그 전체 삭제 완료");
+    }
+    async function fullResetAllData() {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      if (!(await askYesNo("전체 초기화", "칭호·전적·스킵권·로그를 전부 초기화합니다. 진행할까요?"))) return;
+      const savedAvatars = { ...DEFAULT_AVATARS, ...(state.avatars || {}) };
+      state = defaultState(); state.avatars = savedAvatars; draftAvatars = { ...savedAvatars };
+      saveState("구인혁 관리자 전체 초기화 (스킵 1,1,1,0)", true, "TITLE"); toast("전체 초기화 완료");
+    }
+
+    async function setAttendance(name, status) {
+      if (!canEditMember(name)) return await showAlert("권한 없음", "본인 출석만 변경할 수 있습니다.");
+      let etaTime = "";
+      if (status === "available" || status === "maybe") {
+        const res = await openModal({
+          title: `${name} 합류 시간 / 메모`, desc: "빠른 사유를 선택하거나 직접 입력하세요.",
+          html: `<div class="row" style="margin-bottom:8px;"><button type="button" class="btn sm" onclick="document.getElementById('etaNote').value='야근'">야근</button><button type="button" class="btn sm" onclick="document.getElementById('etaNote').value='회식'">회식</button><button type="button" class="btn sm" onclick="document.getElementById('etaNote').value='늦참'">늦참</button></div><input id="etaInput" type="time" value="${state.members[name].etaTime || ""}" style="margin-bottom:8px;" /><input id="etaNote" type="text" placeholder="사유 메모" />`,
+          onOk: () => { const t = (document.getElementById("etaInput").value || "").trim(), n = (document.getElementById("etaNote").value || "").trim(); return n ? `${t || "시간미정"} (${n})` : t; }
+        });
+        if (res === null) return; etaTime = res;
+      }
+      state.members[name].attendance = status; state.members[name].etaTime = etaTime;
+      const lb = status === "available" ? "가능" : (status === "maybe" ? "미정" : "불가");
+      saveState(`${name} 출석 → ${lb}${etaTime ? ` (${etaTime})` : ""}`, false, "ATT"); toast(`${name} 출석 반영됨`);
+    }
+    async function startToday(name) {
+      if (!canEditMember(name)) return await showAlert("권한 없음", "본인만 시작할 수 있습니다.");
+      if (!(await askYesNo("금일 증바람 시작", `${name}님 금일 증바람을 시작하시겠습니까?`))) return;
+      const mem = state.members[name]; mem.startedToday = true; mem.attendance = "available";
+      if (!state.startedAt) state.startedAt = Date.now();
+      saveState(`${name} 당일 시작`, false, "ATT"); toast(`${name} 시작됨`);
+    }
+    async function grantGoodTitleInteractive(name, mem, title, interactive = true) {
+      const hadBad = !!mem.forcedBadTitle, prevBad = mem.forcedBadTitle;
+      mem.ownedGoodTitles = mem.ownedGoodTitles || {};
+      mem.ownedGoodTitles[title] = Date.now() + goodTitleTtlMs(title);
+      if (interactive && hadBad) {
+        const firstYes = await askYesNo("칭호 교체 확인", `현재 나쁜 칭호(${badTitleMeta(prevBad)?.label || prevBad})를 달고 있습니다.\n[${title}] 칭호로 교체하시겠습니까?`, "예 (교체)", "아니요");
+        if (!firstYes) {
+          const secondYes = await askYesNo("2차 확인", "안 좋은 칭호를 현재 장착하고 있습니다.\n그럼에도 좋은 칭호를 교체하지 않겠습니까?", "교체 안 함", "다시 교체");
+          if (!secondYes) { mem.equippedGoodTitle = title; mem.forcedBadTitle = null; mem.forcedBadUntil = 0; saveState(`${name} 칭호 교체 → ${title}`, true, "TITLE"); return; }
+          saveState(`${name} ${title} 획득(칭호함 보관, 나쁜 칭호 유지)`, true, "TITLE"); return;
+        }
+      }
+      mem.equippedGoodTitle = title; mem.forcedBadTitle = null; mem.forcedBadUntil = 0;
+      saveState(`${name} 칭호 획득/장착 → ${title}`, true, "TITLE");
+    }
+    function applyBadLossStreak(name, mem) {
+      let deletedGood = false;
+      if (mem.equippedGoodTitle || (mem.ownedGoodTitles && Object.keys(mem.ownedGoodTitles).length)) { mem.ownedGoodTitles = {}; mem.equippedGoodTitle = null; deletedGood = true; }
+      if (mem.lossStreak >= 6) { mem.forcedBadTitle = "개호로병신"; mem.forcedBadUntil = Date.now() + badTitleTtlMs("개호로병신"); saveState(`${name} 6연패 → 저는 개호로병신 입니다(15일)${deletedGood ? " · 기존 좋은 칭호 삭제" : ""}`, true, "TITLE"); }
+      else if (mem.lossStreak >= 4) { mem.forcedBadTitle = "병신"; mem.forcedBadUntil = Date.now() + badTitleTtlMs("병신"); saveState(`${name} 4연패 → 저는 병신 입니다.(3일)${deletedGood ? " · 기존 좋은 칭호 삭제" : ""}`, true, "TITLE"); }
+    }
+    async function applySingleResultInteractive(name, isWin, interactive = true) {
+      const mem = state.members[name], now = new Date(), sh = getStartHourForMember(name, now);
+      const isRanked = now.getHours() >= sh, isWeekend = isWeekendOrHolidayEve(name, now), target = isWeekend ? 2 : 1;
+      mem.recentForm = [...(mem.recentForm || []), isWin ? "W" : "L"].slice(-5);
+      if (!state.startedAt && isRanked) state.startedAt = Date.now();
+      if (state.funModeActive) {
+        if (isWin) { mem.funStreak = (mem.funStreak || 0) + 1; mem.lossStreak = 0; mem.seasonWins++; }
+        else { mem.funStreak = 0; mem.todayLosses++; mem.lossStreak = (mem.lossStreak || 0) + 1; mem.maxLossStreak = Math.max(mem.maxLossStreak || 0, mem.lossStreak); mem.seasonLosses++; applyBadLossStreak(name, mem); }
+        return;
+      }
+      if (!isRanked) {
+        if (isWin) { mem.warmupWins++; mem.lossStreak = 0; mem.seasonWins++; }
+        else { mem.warmupLosses++; mem.seasonLosses++; mem.todayLosses++; mem.lossStreak = (mem.lossStreak || 0) + 1; mem.maxLossStreak = Math.max(mem.maxLossStreak || 0, mem.lossStreak); applyBadLossStreak(name, mem); }
+        return;
+      }
+      if (isWin) {
+        mem.streak++; mem.lossStreak = 0; mem.seasonWins++; mem.maxStreak = Math.max(mem.maxStreak || 0, mem.streak);
+        if (mem.challenge === "title") {
+          mem.titleSuccess++; const st = mem.titleStage || 1, tier = st >= 3 ? "증바람프로" : (st === 2 ? "십호로롤로롤고트" : "고트");
+          await grantGoodTitleInteractive(name, mem, tier, interactive);
+          if (interactive && st < 3) {
+            const nextL = st === 1 ? "5연승 (⚜️ 십호로롤로롤고트)" : "7연승 (⚡ 증바람프로)";
+            if (await askYesNo("칭호권 도전", `${tier} 획득 완료. ${nextL} 칭호전에 도전하시겠습니까?`, "예", "아니요")) { mem.titleStage = st + 1; return; }
+          }
+          mem.challenge = "none"; mem.titleStage = 0; mem.leftDone = true; return;
+        }
+        if (mem.challenge === "skip") {
+          mem.skipSuccess++;
+          if (interactive && await askYesNo("2연승 달성", "스킵권 1개를 챙기고(0승 초기화) 진행할까요? 아니면 3연승 칭호권 도전을 하시겠습니까?", "칭호권 도전", "스킵권 챙기기")) { mem.challenge = "title"; mem.titleStage = 1; return; }
+          mem.skips = Math.min(2, mem.skips + 1); mem.rankedWins = 0; mem.leftDone = false; mem.challenge = "none";
+          if (interactive) await showAlert("스킵권 획득", `스킵권(${mem.skips}/2)을 챙겼습니다. 승수가 0으로 초기화되었습니다.`); return;
+        }
+        mem.rankedWins++;
+        if (isWeekend && mem.rankedWins === 1 && mem.skips > 0 && mem.weekendSkipUsedDate !== todayKey() && interactive) {
+          if (await askYesNo("주말 1승 완료", "스킵권을 사용하셔서 퇴근하시겠습니까?\n아니면 도전하셔서 2연승 채우고 퇴근하시겠습니까?", "스킵권 사용 퇴근", "2연승 도전")) {
+            if (await askYesNo("스킵권 사용 확인", "스킵권 1개를 차감하고 오늘 퇴근 처리하시겠습니까? (1일 1회)", "차감 후 퇴근", "취소")) {
+              mem.skips--; mem.weekendSkipUsedDate = todayKey(); mem.leftDone = true; saveState(`${name} 주말 스킵권 사용 → 퇴근`, false, "SKIP"); return;
+            }
+          }
+        }
+        if (mem.rankedWins >= target) {
+          if (interactive && await askYesNo("퇴근 조건 달성", "퇴근하시겠습니까? 스킵권 도전을 하시겠습니까?", "스킵권 도전", "퇴근하기")) { mem.challenge = "skip"; return; }
+          mem.leftDone = true;
+        }
+      } else {
+        mem.seasonLosses++; mem.todayLosses++; mem.longestLossDay = Math.max(mem.longestLossDay || 0, mem.todayLosses);
+        mem.streak = 0; mem.lossStreak = (mem.lossStreak || 0) + 1; mem.maxLossStreak = Math.max(mem.maxLossStreak || 0, mem.lossStreak);
+        if (mem.challenge === "title") { mem.rankedWins = 0; mem.challenge = "none"; mem.titleStage = 0; if (interactive) await showAlert("칭호전 실패", "스킵권 미지급 및 기존 승수가 0으로 초기화되었습니다."); applyBadLossStreak(name, mem); return; }
+        if (mem.challenge === "skip") { mem.skipFail = (mem.skipFail || 0) + 1; mem.challenge = "none"; }
+        if (isWeekend && !mem.leftDone && mem.challenge === "none") mem.rankedWins = 0;
+        applyBadLossStreak(name, mem);
+      }
+    }
+    async function recordMatch(name, isWin) {
+      if (busyAction) return;
+      if (!canEditMember(name)) return await showAlert("권한 없음", "본인 승·패만 기록할 수 있습니다.");
+      if (!(await askYesNo(isWin ? "승리 확인" : "패배 확인", `${name}님 ${isWin ? "승리" : "패배"}가 맞습니까?`))) return;
+      busyAction = true; render();
+      try { captureSnapshot(name); await applySingleResultInteractive(name, isWin, true); saveState(`${name} ${isWin ? "승리" : "패배"} 기록 (되돌리기 가능)`, false, isWin ? "WIN" : "LOSS"); toast(`${name} ${isWin ? "승리" : "패배"} 반영됨`); }
+      finally { busyAction = false; render(); }
+    }
+    async function undoMemberRecord(name) {
+      if (!canEditMember(name)) return await showAlert("권한 없음", "본인 기록만 되돌릴 수 있습니다.");
+      const snap = state.snapshots?.[name]; if (!snap) return await showAlert("불가", "되돌릴 스냅샷이 없습니다.");
+      state.members[name] = snap; delete state.snapshots[name]; saveState(`${name} 직전 기록 되돌리기`, false, "SYS"); toast("되돌리기 완료");
+    }
+    async function leaveAsWorm(name) {
+      if (!canEditMember(name)) return await showAlert("권한 없음", "본인만 처리할 수 있습니다.");
+      if (!(await askYesNo("중도 퇴근", "중도 퇴근 시 3일 강제 칭호(저는 벌레 패배자 입니다.)가 부여됩니다. 진행할까요?"))) return;
+      const mem = state.members[name]; mem.leftDone = true; mem.wormCount++; mem.forcedBadTitle = "벌레"; mem.forcedBadUntil = Date.now() + badTitleTtlMs("벌레");
+      saveState(`${name} 중도 퇴근 → 저는 벌레 패배자 입니다.`, true, "TITLE");
+    }
+    async function equipTitle(name, title) {
+      if (!canEditMember(name)) return await showAlert("권한 없음", "본인 칭호만 변경할 수 있습니다.");
+      const mem = state.members[name]; mem.equippedGoodTitle = mem.equippedGoodTitle === title ? null : title; saveState(`${name} 칭호함 착용 변경`, true, "TITLE");
+    }
+    function getActiveParticipants() { return MEMBERS.filter(m => state.members[m]?.attendance === "available" && !state.members[m]?.leftDone); }
+    function enterFunMode() { if (!state.funModeUnlocked) return; state.funModeActive = !state.funModeActive; saveState(state.funModeActive ? "즐겜 모드 진입" : "즐겜 모드 종료", false, "SYS"); }
+    function copySummary() {
+      const done = MEMBERS.filter(m => state.members[m]?.leftDone);
+      const wait = MEMBERS.filter(m => !state.members[m]?.leftDone && state.members[m]?.etaTime).map(m => `${m}(${state.members[m].etaTime})`);
+      const skips = MEMBERS.map(m => `${m}:${state.members[m]?.skips ?? 0}`).join(" ");
+      const txt = `[${state.dateKey}] 퇴근완료(${done.length}): ${done.join(",") || "없음"} | 대기: ${wait.join(",") || "없음"} | 스킵: ${skips}`;
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(txt).then(() => toast("단톡방 요약 복사됨")).catch(() => toast("임베드 환경이라 복사 제한됨"));
+      } else toast("요약: " + txt);
+    }
+    function exportBackup() { const a = document.getElementById("backupArea"); a.value = JSON.stringify(state, null, 2); toast("백업 JSON 생성됨"); }
+    async function archiveAndResetSeason() {
+      if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다.");
+      if (!(await askYesNo("시즌 마감", "현재 시즌을 아카이브에 저장하고 새 시즌을 시작할까요?"))) return;
+      state.archives = state.archives || []; state.archives.unshift({ closedAt: todayKey(), summary: MEMBERS.map(m => ({ name: m, wins: state.members[m].seasonWins, losses: state.members[m].seasonLosses })) });
+      MEMBERS.forEach(m => { const mem = state.members[m]; mem.seasonWins = 0; mem.seasonLosses = 0; mem.skipSuccess = 0; mem.skipFail = 0; mem.titleSuccess = 0; mem.wormCount = 0; mem.maxStreak = 0; mem.maxLossStreak = 0; });
+      saveState("시즌 마감", false, "SYS");
+    }
+    async function resetTodayOnly() { if (!isAdmin()) return await showAlert("권한 없음", "구인혁(7433) 관리자만 가능합니다."); if (!(await askYesNo("오늘 초기화", "오늘 기록만 초기화할까요?"))) return; state.dateKey = "RESET"; checkDailyRollover(); saveState("오늘 기록 초기화", false, "SYS"); }
+
+    function renderAvatarSettings() {
+      const adminOk = isAdmin();
+      document.getElementById("saveAvatarsBtn").disabled = !adminOk;
+      document.getElementById("clearAvatarsBtn").disabled = !adminOk;
+      document.getElementById("avatarInputs").innerHTML = MEMBERS.map(m => {
+        const src = draftAvatars[m] || (state.avatars && state.avatars[m]) || "";
+        const preview = src ? `<img class="avatar" src="${src}" alt="${m}" />` : `<div class="avatar">${m.slice(0, 1)}</div>`;
+        return `<div class="avatar-card"><div class="avatar-preview-row">${preview}<div><div style="font-weight:800;font-size:13px;">${m}</div><div class="sub">${src ? "등록됨" : "미등록"}</div></div></div><input type="file" accept="image/*" onchange="handleAvatarFileChange('${m}', this)" ${adminOk ? "" : "disabled"} /></div>`;
+      }).join("");
+    }
+
+    function render() {
+      checkDailyRollover();
+      const authed = !!currentAuthedMember;
+      document.getElementById("gateScreen").style.display = authed ? "none" : "flex";
+      document.getElementById("appShell").style.display = authed ? "block" : "none";
+      if (!authed) return;
+
+      const phase = getPhaseInfo(), avail = MEMBERS.filter(m => state.members[m]?.attendance === "available"), active = getActiveParticipants();
+      const etas = MEMBERS.filter(m => state.members[m]?.etaTime).map(m => `${m} ${state.members[m].etaTime}`);
+
+      document.getElementById("modeSubtitle").textContent = `${state.dateKey} · ${phase.label} · 인증: ${currentAuthedMember}${isAdmin() ? " (관리자)" : ""}`;
+      document.getElementById("logoutBtn").style.display = "inline-flex";
+      document.getElementById("squadBanner").textContent = `스쿼드 브리핑: 출석 ${avail.length}/4명 · 진행 ${active.length}명${etas.length ? " · 합류예정: " + etas.join(", ") : ""}`;
+      document.getElementById("matrixBanner").textContent = "매트릭스: " + MEMBERS.map(m => {
+        const mem = state.members[m], t = isWeekendOrHolidayEve(m) ? 2 : 1;
+        return `${m}(${mem.leftDone ? "완" : `${mem.rankedWins}/${t}`}, 스킵${mem.skips})`;
+      }).join(" · ");
+      document.getElementById("attPhase").textContent = phase.label;
+      document.getElementById("attCount").textContent = `${avail.length} / 4명`;
+
+      document.getElementById("adminPinBtn").disabled = !isAdmin();
+      document.getElementById("adminChangePinBtn").disabled = !isAdmin();
+      document.getElementById("adminFullResetBtn").disabled = !isAdmin();
+      document.getElementById("adminClearLogsBtn").disabled = !isAdmin();
+      document.getElementById("adminClearFilteredLogsBtn").disabled = !isAdmin();
+      renderAvatarSettings();
+
+      document.getElementById("attendanceGrid").innerHTML = MEMBERS.map(n => {
+        const mem = state.members[n], lb = mem.attendance === "available" ? "가능" : (mem.attendance === "maybe" ? "미정" : "불가"), sh = getStartHourForMember(n), locked = !canEditMember(n) ? "disabled" : "";
+        return `<div class="member-card ${currentAuthedMember === n ? "authed" : ""}"><div class="member-head"><div class="profile-box">${renderAvatar(n, mem)}${renderMergedName(n, mem)}</div><span class="badge">${lb}${mem.etaTime ? " · " + mem.etaTime : ""}</span></div><div class="sub">${isWeekendOrHolidayEve(n) ? "주말 2연승룰" : "평일 1승룰"} (${sh}:00) · 스킵 ${mem.skips}/2</div><div class="row"><button class="btn sm ok" onclick="setAttendance('${n}','available')" ${locked}>가능</button><button class="btn sm warn" onclick="setAttendance('${n}','maybe')" ${locked}>미정</button><button class="btn sm danger" onclick="setAttendance('${n}','absent')" ${locked}>불가</button><button class="btn sm primary" onclick="startToday('${n}')" ${locked}>당일 시작</button></div></div>`;
+      }).join("");
+
+      const m = state.members[currentAuthedMember];
+      document.getElementById("actionDock").innerHTML = `<div class="row" style="justify-content:space-between;"><div><strong>${currentAuthedMember} 액션 바</strong><div class="sub">스킵 ${m.skips}/2</div></div><div class="row"><button class="btn sm primary" onclick="switchPage('hall')">칭호함</button><button class="btn sm danger" onclick="leaveAsWorm('${currentAuthedMember}')">중도퇴근</button></div></div>`;
+
+      document.getElementById("activeGrid").innerHTML = MEMBERS.map(n => {
+        const mem = state.members[n], t = isWeekendOrHolidayEve(n) ? 2 : 1, left = Math.max(0, t - mem.rankedWins);
+        const editable = canEditMember(n), locked = (editable && !busyAction) ? "" : "disabled", canU = editable && !busyAction && !!state.snapshots?.[n];
+        const pct = mem.leftDone ? 100 : Math.min(100, Math.round((mem.rankedWins / t) * 100));
+        return `<div class="member-card ${currentAuthedMember === n ? "authed" : ""}"><div class="member-head"><div class="profile-box">${renderAvatar(n, mem)}${renderMergedName(n, mem)}</div><div class="row">${(!mem.leftDone && left === 1) ? `<span class="badge warn">1승 남음</span>` : ""}<span class="badge">${mem.leftDone ? "퇴근완료" : "진행중"}</span></div></div><div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div><div class="sub">목표 ${mem.rankedWins}/${t} · 오늘 ${mem.todayLosses || 0}패 · 연승 ${mem.streak} · 연패 ${mem.lossStreak || 0} · 스킵 ${mem.skips}/2</div><div class="row"><button class="btn sm primary" onclick="startToday('${n}')" ${locked}>시작</button><button class="btn sm ok" onclick="recordMatch('${n}',true)" ${locked}>승</button><button class="btn sm danger" onclick="recordMatch('${n}',false)" ${locked}>패</button><button class="btn sm" onclick="undoMemberRecord('${n}')" ${canU ? "" : "disabled"}>되돌리기</button></div></div>`;
+      }).join("");
+
+      const doneC = MEMBERS.filter(m => state.members[m]?.leftDone).length;
+      document.getElementById("leaveBrief").textContent = `완료 ${doneC} / 진행 ${active.length}`;
+      document.getElementById("funModeBtn").disabled = !state.funModeUnlocked;
+
+      document.getElementById("rankedTable").innerHTML = MEMBERS.map(m => { const mem = state.members[m], t = isWeekendOrHolidayEve(m) ? 2 : 1; return `<tr><td>${renderMergedName(m, mem, true)}</td><td>${t}</td><td>${mem.rankedWins}</td><td>${mem.todayLosses || 0}</td><td>${mem.streak}</td><td>${mem.lossStreak || 0}</td><td>${mem.skips}</td><td>${mem.leftDone ? "완료" : "진행"}</td></tr>`; }).join("");
+
+      const sortMode = document.getElementById("seasonSort")?.value || "wins";
+      const sortedMembers = [...MEMBERS].sort((a, b) => {
+        const ma = state.members[a], mb = state.members[b], ta = ma.seasonWins + ma.seasonLosses, tb = mb.seasonWins + mb.seasonLosses;
+        if (sortMode === "rate") return (tb ? mb.seasonWins / tb : 0) - (ta ? ma.seasonWins / ta : 0);
+        if (sortMode === "streak") return (mb.maxStreak || 0) - (ma.maxStreak || 0);
+        return mb.seasonWins - ma.seasonWins;
+      });
+      document.getElementById("seasonTable").innerHTML = sortedMembers.map(m => { const mem = state.members[m], tot = mem.seasonWins + mem.seasonLosses; return `<tr><td>${m}</td><td>${mem.seasonWins}</td><td>${mem.seasonLosses}</td><td>${tot ? ((mem.seasonWins / tot) * 100).toFixed(1) + "%" : "-"}</td><td>${mem.maxStreak || 0}</td><td>${mem.maxLossStreak || 0}</td><td>${mem.skipSuccess}</td><td>${mem.titleSuccess}</td><td>${mem.wormCount}</td></tr>`; }).join("");
+
+      const topS = [...MEMBERS].sort((a, b) => (state.members[b].maxStreak || 0) - (state.members[a].maxStreak || 0))[0];
+      const topL = [...MEMBERS].sort((a, b) => (state.members[b].maxLossStreak || 0) - (state.members[a].maxLossStreak || 0))[0];
+      const topW = [...MEMBERS].sort((a, b) => (state.members[b].wormCount || 0) - (state.members[a].wormCount || 0))[0];
+      document.getElementById("hallCards").innerHTML = `<div class="card"><h3>최다 연승</h3><div>${topS} (${state.members[topS].maxStreak || 0})</div></div><div class="card"><h3>최다 연패</h3><div>${topL} (${state.members[topL].maxLossStreak || 0})</div></div><div class="card"><h3>최다 벌레</h3><div>${topW} (${state.members[topW].wormCount || 0})</div></div>`;
+
+      const locker = document.getElementById("titleLockerCard");
+      const mem = state.members[currentAuthedMember], owned = Object.entries(mem.ownedGoodTitles || {});
+      const badInfo = mem.forcedBadTitle ? `<div class="sub" style="color:#e6b3b3;margin-bottom:8px;">강제 칭호: ${badTitleMeta(mem.forcedBadTitle)?.label || mem.forcedBadTitle} (${formatRemaining(mem.forcedBadUntil)})</div>` : "";
+      locker.innerHTML = `<h3>내 칭호함 (${currentAuthedMember})</h3>${badInfo}${owned.length ? `<div class="row">${owned.map(([t, exp]) => `<button class="btn sm ${mem.equippedGoodTitle === t ? "primary" : ""}" onclick="equipTitle('${currentAuthedMember}','${t}')">${mem.equippedGoodTitle === t ? "해제" : "착용"}: ${t} (${formatRemaining(exp)})</button>`).join("")}</div>` : `<div class="sub">보유 중인 좋은 칭호가 없습니다.</div>`}`;
+
+      document.getElementById("seasonArchive").innerHTML = (state.archives || []).length ? state.archives.map(a => `<div style="margin-bottom:4px;"><strong>${a.closedAt}</strong>: ${a.summary.map(s => `${s.name} ${s.wins}W/${s.losses}L`).join(", ")}</div>`).join("") : "아직 마감된 시즌이 없습니다.";
+
+      const logs = state.logs || [];
+      const months = [...new Set(["ALL", ...logs.map(l => l.month || todayKey().slice(0, 7))])], sel = document.getElementById("monthFilter"), cur = sel.value || "ALL";
+      sel.innerHTML = months.map(m => `<option value="${m}">${m === "ALL" ? "전체 월" : m}</option>`).join(""); sel.value = months.includes(cur) ? cur : "ALL";
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const m = document.getElementById("monthFilter").value, tf = document.getElementById("logTypeFilter").value;
+      const list = (state.logs || []).filter(l => (m === "ALL" || (l.month || todayKey().slice(0, 7)) === m) && (tf === "ALL" || l.isTitle));
+      const adminLocked = !isAdmin() ? "disabled" : "";
+      document.getElementById("logBox").innerHTML = list.length
+        ? list.map(l => `<div class="log-row"><div class="log-main"><span class="log-tag ${l.isTitle ? "title" : ""}">${l.tag || "LOG"}</span><span class="mono">${l.month || todayKey().slice(0, 7)} ${l.time || ""}</span><span>${l.text}</span></div><button class="btn sm danger" onclick="deleteSingleLog('${l.id}')" ${adminLocked}>삭제</button></div>`).join("")
+        : "<div class='sub'>기록 없음</div>";
+    }
+    function renderChart() {
+      const ctx = document.getElementById("seasonChart"); if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, { type: "bar", data: { labels: MEMBERS, datasets: [{ label: "승", data: MEMBERS.map(m => state.members[m].seasonWins), backgroundColor: "#5ec2a0" }, { label: "패", data: MEMBERS.map(m => state.members[m].seasonLosses), backgroundColor: "#b55252" }] }, options: { responsive: true, scales: { y: { beginAtZero: true } } } });
+    }
+    setInterval(() => {
+      if (!state.startedAt || !currentAuthedMember) return;
+      const sec = Math.max(0, Math.floor(((state.endedAt || Date.now()) - state.startedAt) / 1000));
+      document.getElementById("workTimer").textContent = `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+    }, 1000);
+    const localSaved = localStorage.getItem("jeungbaram_state_v1");
+    if (localSaved) { try { state = Object.assign(defaultState(), JSON.parse(localSaved)); } catch {} }
+    draftAvatars = { ...DEFAULT_AVATARS, ...(state.avatars || {}) };
+    applyOneTimeSkipSeedIfNeeded();
+    initGateSelect();
+    initFirebase();
+    render();
+  </script>
+</body>
+</html>
